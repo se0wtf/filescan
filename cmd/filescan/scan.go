@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/se0wtf/filescan/internal/catalog"
 	"github.com/se0wtf/filescan/internal/config"
@@ -60,8 +61,11 @@ func runScan(args []string) error {
 	}
 	request := library.Library{Root: root}
 	var scope scanner.Scope
-	var clear bool
+	var clear, yes bool
 	c, err := config.LoadFlags(args[1:], func(flags *flag.FlagSet) {
+		flags.BoolVar(&yes, "yes", false, "confirm empty replacement")
+		flags.IntVar(&scope.Workers, "workers", 1, "hash workers")
+		flags.Int64Var(&scope.Rate, "rate", 0, "read limit in bytes per second")
 		flags.StringVar(&request.ID, "library", "", "confirm existing library")
 		flags.StringVar(&request.Name, "name", "", "library name")
 		flags.StringVar(&request.Kind, "type", "", "storage type")
@@ -85,6 +89,9 @@ func runScan(args []string) error {
 	}
 	if !safeStream(os.Stderr, roots, nil) {
 		return errUnsafeStderr
+	}
+	if scope.Workers == 0 {
+		return errors.New("expected at least one worker")
 	}
 	if clear {
 		if request.Exclusions != nil {
@@ -125,16 +132,59 @@ func runScan(args []string) error {
 	if err != nil {
 		return err
 	}
-	output := json.NewEncoder(os.Stdout)
-	if err = output.Encode(struct {
-		Type    string          `json:"type"`
-		Library library.Library `json:"library"`
-		scanner.Scope
-	}{"scope", l, scope}); err != nil {
+	job, err := store.Start(ctx, l, scope)
+	if err != nil {
 		return err
 	}
-	summary, err := scanner.Scan(ctx, l, scope, func(record scanner.Record) error { return output.Encode(record) })
+	retention, err := store.Retention(ctx)
 	if err != nil {
+		return err
+	}
+	return execute(ctx, job, c.Retention(retention).Value, yes)
+}
+
+func execute(ctx context.Context, job *catalog.Job, keep int, yes bool) error {
+	output := json.NewEncoder(os.Stdout)
+	if err := output.Encode(job.Header); err != nil {
+		return err
+	}
+	ctx, cancel := context.WithCancelCause(ctx)
+	var progress scanner.Progress
+	done := make(chan struct{})
+	defer func() { cancel(nil); <-done }()
+	go func() {
+		defer close(done)
+		control := time.NewTicker(200 * time.Millisecond)
+		report := time.NewTicker(time.Second)
+		defer control.Stop()
+		defer report.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-control.C:
+				if err := job.Check(ctx); err != nil {
+					cancel(err)
+					return
+				}
+			case <-report.C:
+				json.NewEncoder(os.Stderr).Encode(map[string]any{"type": "progress", "scan_id": job.ID, "files": progress.Files.Load(), "bytes_read": progress.BytesRead.Load()})
+			}
+		}
+	}()
+	summary, err := scanner.Run(ctx, job.Library, job.Scope, job.Lookup, &progress, func(record scanner.Record) error {
+		if err := job.Stage(record); err != nil {
+			return err
+		}
+		return output.Encode(record)
+	})
+	if err != nil {
+		return errors.Join(err, job.Flush())
+	}
+	if summary.Files == 0 {
+		fmt.Fprintln(os.Stderr, "No eligible files found. Check the mount and scan filters.")
+	}
+	if err = job.Publish(ctx, summary, keep, yes); err != nil {
 		return err
 	}
 	if err = output.Encode(struct {
@@ -145,9 +195,6 @@ func runScan(args []string) error {
 	}
 	if summary.Errors != 0 {
 		return errPartial
-	}
-	if summary.Files == 0 {
-		fmt.Fprintln(os.Stderr, "No eligible files found. Check the mount and scan filters.")
 	}
 	return nil
 }

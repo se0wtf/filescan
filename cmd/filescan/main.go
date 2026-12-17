@@ -25,6 +25,15 @@ const usage = `FileScan
   filescan scan PATH [--name NAME] [--type local|external|network] [--library UUID]
                      [--mode quick|incremental|full] [--include-hidden]
                      [--exclude PATTERN ... | --clear-exclusions]
+                     [--workers N] [--rate BYTES_PER_SECOND] [--yes]
+  filescan status
+  filescan pause|cancel SCAN_ID
+  filescan resume SCAN_ID [--rate BYTES_PER_SECOND] [--workers N] [--yes]
+  filescan history LIBRARY_ID
+  filescan snapshot|changes|pin|unpin SCAN_ID
+  filescan retain LIBRARY_ID COUNT|-1|default
+  filescan disable|enable LIBRARY_ID
+  filescan remove LIBRARY_ID --yes
   filescan backup FILE
   filescan restore FILE
   filescan version
@@ -59,10 +68,12 @@ func run(args []string) error {
 	case "help", "-h", "--help":
 		fmt.Print(usage)
 		return nil
+	case "retain", "enable", "disable", "remove", "status", "resume", "cancel", "pause", "snapshot", "changes", "history", "pin", "unpin":
+		return manage(action, args)
 	case "scan":
 		return runScan(args)
 	case "version":
-		fmt.Println("FileScan M2")
+		fmt.Println("FileScan M3")
 		return nil
 	case "backup", "restore":
 		if len(args) < 1 {

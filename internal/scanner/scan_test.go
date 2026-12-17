@@ -2,9 +2,11 @@ package scanner_test
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/se0wtf/filescan/internal/library"
 	"github.com/se0wtf/filescan/internal/scanner"
@@ -182,5 +184,36 @@ func TestRootChangeAndSinkFailure(t *testing.T) {
 	})
 	if err == nil {
 		t.Fatal("root replacement went undetected")
+	}
+}
+
+func TestParallelScan(t *testing.T) {
+	files := map[string]string{}
+	for i := range 320 {
+		files[fmt.Sprintf("directory%d/%d", i%17, i)] = "abc"
+	}
+	l := tree(t, files)
+	records, s := collect(t, l, scanner.Scope{Workers: 4, Mode: "full"})
+	if s.Files != 320 || s.BytesRead != 960 || s.Errors != 0 || len(records) != 320 {
+		t.Fatal(s)
+	}
+	for name := range files {
+		if f := records[name].File; f == nil || f.MD5 != "900150983cd24fb0d6963f7d28e17f72" {
+			t.Fatal(name, f)
+		}
+	}
+	for _, scope := range []scanner.Scope{{Workers: 65}, {Rate: -1}} {
+		if _, err := scanner.Scan(t.Context(), l, scope, func(scanner.Record) error { return nil }); err == nil {
+			t.Fatal("invalid limit accepted", scope)
+		}
+	}
+}
+
+func TestSharedReadRate(t *testing.T) {
+	l := tree(t, map[string]string{"a": "abc", "b": "def", "c": "ghi", "d": "jkl"})
+	start := time.Now()
+	_, s := collect(t, l, scanner.Scope{Workers: 4, Rate: 60})
+	if s.BytesRead != 12 || time.Since(start) < 200*time.Millisecond {
+		t.Fatal("workers exceeded aggregate rate", s)
 	}
 }

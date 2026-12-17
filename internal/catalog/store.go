@@ -22,6 +22,11 @@ var initialSchema string
 //go:embed migrations/002.sql
 var librarySchema string
 
+//go:embed migrations/003.sql
+var snapshotSchema string
+
+var migrations = []string{initialSchema, librarySchema, snapshotSchema}
+
 type Store struct {
 	db      *sql.DB
 	lock    *os.File
@@ -31,7 +36,7 @@ type Store struct {
 
 func connect(path, mode string) (*sql.DB, error) {
 	u := url.URL{Scheme: "file", Path: path}
-	db, err := sql.Open("sqlite", u.String()+"?mode="+mode+"&_txlock=immediate&_pragma=busy_timeout(5000)&_pragma=trusted_schema(0)&_pragma=temp_store(2)")
+	db, err := sql.Open("sqlite", u.String()+"?mode="+mode+"&_txlock=immediate&_pragma=busy_timeout(5000)&_pragma=trusted_schema(0)&_pragma=temp_store(2)&_pragma=foreign_keys(1)")
 	if err == nil {
 		db.SetMaxOpenConns(5)
 	}
@@ -97,7 +102,7 @@ func (s *Store) init() error {
 			return err
 		}
 	}
-	migrations := []string{initialSchema, librarySchema}
+
 	for _, migration := range migrations[version:] {
 		if _, err = tx.Exec(migration); err != nil {
 			return err
@@ -123,19 +128,25 @@ func (s *Store) init() error {
 
 func checkSchema(db interface{ QueryRow(string, ...any) *sql.Row }) error {
 	var id, version, count int
-	var ddl string
-	err := db.QueryRow(`SELECT application_id,user_version,(SELECT count(*) FROM sqlite_schema),
- (SELECT sql FROM sqlite_schema WHERE name='settings' AND type='table')
- FROM pragma_application_id,pragma_user_version`).Scan(&id, &version, &count, &ddl)
-	expected, _, _ := strings.Cut(initialSchema, ";")
-	if err != nil || id != 1179861838 || (version != 1 && version != 2) || count != version || ddl != expected {
+	err := db.QueryRow("SELECT application_id,user_version,(SELECT count(*) FROM sqlite_schema) FROM pragma_application_id,pragma_user_version").Scan(&id, &version, &count)
+	if err != nil || id != 1179861838 || version < 1 || version > len(migrations) {
 		return errors.New("invalid or unsupported FileScan schema")
 	}
-	if version == 2 {
-		expected, _, _ = strings.Cut(librarySchema, ";")
-		if err = db.QueryRow("SELECT sql FROM sqlite_schema WHERE name='libraries' AND type='table'").Scan(&ddl); err != nil || ddl != expected {
-			return errors.New("invalid library schema")
+	for _, migration := range migrations[:version] {
+		for _, stmt := range strings.Split(migration, ";") {
+			ddl := strings.TrimSpace(stmt)
+			if !strings.HasPrefix(ddl, "CREATE ") {
+				continue
+			}
+			var n int
+			if err = db.QueryRow("SELECT count(*) FROM sqlite_schema WHERE sql=?", ddl).Scan(&n); err != nil || n != 1 {
+				return errors.New("invalid FileScan schema")
+			}
+			count--
 		}
+	}
+	if count != 0 {
+		return errors.New("unexpected FileScan schema objects")
 	}
 	return nil
 }
