@@ -17,6 +17,7 @@ import (
 type Config struct {
 	Database, Listen string
 	Roots            []string
+	Exclude          []string
 	override         Setting
 }
 
@@ -37,6 +38,10 @@ func (c Config) Retention(stored int) Setting {
 }
 
 func Load(args []string) (Config, error) {
+	return LoadFlags(args, nil)
+}
+
+func LoadFlags(args []string, add func(*flag.FlagSet)) (Config, error) {
 	var c Config
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -56,6 +61,9 @@ func Load(args []string) (Config, error) {
 	for _, k := range []string{"listen", "database", "retention", "roots"} {
 		flags.String(k, "", "")
 	}
+	if add != nil {
+		add(flags)
+	}
 	if err = flags.Parse(args); err != nil || flags.NArg() != 0 {
 		return c, errors.New("invalid arguments, see filescan help")
 	}
@@ -68,6 +76,7 @@ func Load(args []string) (Config, error) {
 		Database  struct{ Path string }
 		Retention *int
 		Roots     []string
+		Exclude   []string
 	}
 	data, err := os.ReadFile(*file)
 	if err == nil {
@@ -96,6 +105,7 @@ func Load(args []string) (Config, error) {
 	}
 	c.Listen, _ = resolve("listen", t.Listen, "127.0.0.1:8080")
 	c.Roots = t.Roots
+	c.Exclude = t.Exclude
 	if roots, _ := resolve("roots", "", ""); roots != "" {
 		c.Roots = filepath.SplitList(roots)
 	}

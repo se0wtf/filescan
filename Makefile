@@ -1,13 +1,13 @@
 SHELL := /bin/sh
 export PATH := $(PATH):/usr/local/go/bin
 # Some Linux hosts mount /tmp noexec. Keep Go test binaries on the worktree volume.
-export GOTMPDIR := $(CURDIR)/bin/tmp
+export GOTMPDIR := $(CURDIR)/bin/.tmp
 
 .PHONY: all setup web build arm64 test lint e2e docker-test benchmark check
 all: build
 
 setup:
-	mkdir -p bin/tmp
+	mkdir -p bin/.tmp
 	go mod download
 	npm --prefix web ci
 
@@ -18,21 +18,22 @@ web/node_modules/.package-lock.json: web/package.json web/package-lock.json
 	npm --prefix web ci
 
 build: web
-	mkdir -p bin/tmp
+	mkdir -p bin/.tmp
 	CGO_ENABLED=0 go build -trimpath -o bin/filescan ./cmd/filescan
 
 arm64: web
-	mkdir -p bin/tmp
+	mkdir -p bin/.tmp
 	GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -o bin/filescan-arm64 ./cmd/filescan
 
 test: build
-	mkdir -p bin/tmp
+	mkdir -p bin/.tmp
 	go test -race ./...
 	python3 tests/install.py
+	python3 tests/scan.py
 	npm --prefix web test
 
 lint: web
-	mkdir -p bin/tmp
+	mkdir -p bin/.tmp
 	test -z "$$(gofmt -l cmd internal web/embed.go)"
 	go vet ./...
 	cd web && npx prettier --check src e2e playwright.config.ts
@@ -45,7 +46,7 @@ docker-test: build
 	sh tests/docker/run.sh
 
 benchmark:
-	mkdir -p bin/tmp
+	mkdir -p bin/.tmp
 	go run ./cmd/sqlitebench -rows 10000000
 
 check: lint test e2e docker-test

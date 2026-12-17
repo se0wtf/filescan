@@ -14,9 +14,11 @@ Owner approval recorded on 2026-12-17 for the [proposal](proposal.md), [design](
 
 ## 2. Read-only scanning
 
-- [ ] 2.1 Implement identity, overlap rejection, mount checks, scope changes and output isolation. Exercise A1 and A2 including aliases and inaccessible directories.
-- [ ] 2.2 Implement regular-file traversal, hidden policy, exclusions and scoped errors. Assert exact generated manifests in A2 and document scan scope.
-- [ ] 2.3 Implement bounded single-pass hashing and metadata mode. Check A3 vectors, read counts, quick-scan history isolation and network defaults including empty and large files.
+[Verification report](../../../docs/m2-verification.md)
+
+- [x] 2.1 Implement identity, overlap rejection, mount checks, scope changes and output isolation. Exercise A1 and A2 including aliases and inaccessible directories.
+- [x] 2.2 Implement regular-file traversal, hidden policy, exclusions and scoped errors. Assert exact generated manifests in A2 and document scan scope.
+- [x] 2.3 Implement bounded single-pass hashing and metadata mode. Check A3 vectors, read counts, quick-scan history isolation and network defaults including empty and large files.
 
 ## 3. Scans and snapshots
 

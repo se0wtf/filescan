@@ -25,13 +25,15 @@ services:
       retries: 20
   check:
     <<: *base
-    volumes: [drive-a:/fixtures/a:ro, drive-b:/fixtures/b:ro, nas:/fixtures/nas:ro]
+    volumes: [drive-a:/fixtures/a:ro, drive-a:/remounted:ro, drive-b:/fixtures/b:ro, nas:/fixtures/nas:ro]
     command:
       - sh
       - -ec
       - |
         wget -qO- http://server:8080/ | grep -q FileScan
         wget -qO- http://server:8080/api/v1/settings | grep -q '"value":10'
+        sh /tests/fixtures.sh verify
+        sh /tests/scan.sh
         sh /tests/fixtures.sh verify
 volumes:
   drive-a: {}
