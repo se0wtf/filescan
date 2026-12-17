@@ -1,13 +1,17 @@
 package catalog
 
 import (
+	"context"
 	"crypto/rand"
+	"database/sql"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"syscall"
+
+	"github.com/se0wtf/filescan/internal/library"
 )
 
 // Reject aliases before creating directories, SQLite sidecars or temporary files.
@@ -17,12 +21,13 @@ func protect(file string, roots []string) error {
 		return errors.New("expected a clean absolute path")
 	}
 	for _, root := range roots {
-		real, err := filepath.EvalSymlinks(root)
+		r, err := library.Inspect(root)
 		if err != nil {
-			return fmt.Errorf("resolve protected root: %w", err)
+			return err
 		}
-		rel, err := filepath.Rel(real, file)
-		if err != nil || filepath.IsLocal(rel) {
+		if covered, err := r.CoversOutput(file); err != nil {
+			return err
+		} else if covered {
 			return errors.New("refusing output inside a library")
 		}
 	}
@@ -89,14 +94,37 @@ func verify(path string) error {
 	return nil
 }
 
+// CheckDestination protects registered roots, including disconnected paths.
+func (s *Store) CheckDestination(dst string) error {
+	return checkDestination(s.db, dst)
+}
+
+func checkDestination(db *sql.DB, dst string) error {
+	var version int
+	if err := db.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
+		return err
+	}
+	if version >= 2 {
+		all, err := libraries(context.Background(), db)
+		if err != nil {
+			return err
+		}
+		for _, l := range all {
+			if covered, e := l.Root.CoversOutput(dst); e != nil {
+				return e
+			} else if covered {
+				return fmt.Errorf("output inside library %q", l.Name)
+			}
+		}
+	}
+	return nil
+}
+
 func Backup(dbPath, dst string, roots []string) error {
 	for _, suffix := range reservedSuffixes {
 		if dst == dbPath+suffix {
 			return errors.New("backup destination reserved by catalog")
 		}
-	}
-	if err := protect(dst, roots); err != nil {
-		return err
 	}
 	if _, err := os.Lstat(dst); !errors.Is(err, os.ErrNotExist) {
 		return errors.New("backup destination exists or is inaccessible")
@@ -114,6 +142,12 @@ func Backup(dbPath, dst string, roots []string) error {
 	}
 	defer db.Close()
 	if err = checkSchema(db); err != nil {
+		return err
+	}
+	if err = checkDestination(db, dst); err != nil {
+		return err
+	}
+	if err = protect(dst, roots); err != nil {
 		return err
 	}
 	tmp, err := os.CreateTemp(filepath.Dir(dst), ".backup-*")
@@ -142,6 +176,18 @@ func Restore(dst, src string, roots []string) error {
 	st, err := in.Stat()
 	if err != nil || !st.Mode().IsRegular() {
 		return errors.New("expected a regular backup file")
+	}
+	// Check the source catalog before even creating the destination lock.
+	backup, err := connect(src, "ro&immutable=1")
+	if err != nil {
+		return err
+	}
+	defer backup.Close()
+	if err = checkSchema(backup); err != nil {
+		return err
+	}
+	if err = checkDestination(backup, dst); err != nil {
+		return err
 	}
 	lock, err := lockCatalog(dst, roots, true)
 	if err != nil {

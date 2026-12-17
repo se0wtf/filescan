@@ -22,6 +22,9 @@ import (
 
 const usage = `FileScan
   filescan serve [--listen ADDRESS] [--retention COUNT]
+  filescan scan PATH [--name NAME] [--type local|external|network] [--library UUID]
+                     [--mode quick|incremental|full] [--include-hidden]
+                     [--exclude PATTERN ... | --clear-exclusions]
   filescan backup FILE
   filescan restore FILE
   filescan version
@@ -32,7 +35,15 @@ Serve defaults to 127.0.0.1:8080. Restore requires a stopped server.`
 func main() {
 	syscall.Umask(0077)
 	if err := run(os.Args[1:]); err != nil {
-		fmt.Fprintln(os.Stderr, "filescan:", err)
+		if !errors.Is(err, errUnsafeStderr) {
+			fmt.Fprintln(os.Stderr, "filescan:", err)
+		}
+		if errors.Is(err, errPartial) {
+			os.Exit(4)
+		}
+		if errors.Is(err, context.Canceled) {
+			os.Exit(130)
+		}
 		os.Exit(1)
 	}
 }
@@ -48,8 +59,10 @@ func run(args []string) error {
 	case "help", "-h", "--help":
 		fmt.Print(usage)
 		return nil
+	case "scan":
+		return runScan(args)
 	case "version":
-		fmt.Println("FileScan M1")
+		fmt.Println("FileScan M2")
 		return nil
 	case "backup", "restore":
 		if len(args) < 1 {
