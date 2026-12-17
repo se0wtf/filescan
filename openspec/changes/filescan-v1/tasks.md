@@ -22,9 +22,11 @@ Owner approval recorded on 2026-12-17 for the [proposal](proposal.md), [design](
 
 ## 3. Scans and snapshots
 
-- [ ] 3.1 Add checkpoints, pause, cancellation, resumption, limits and progress. Run A4 interruption cases and document recovery.
-- [ ] 3.2 Implement incremental reuse, full verification, change history, retention and pinning. Compare reconstructed snapshots with A3 manifests.
-- [ ] 3.3 Add empty-result confirmation, atomic promotion and disable/remove behavior. Check A1 and A4 preserve source files and previous views on failure.
+[Verification report](../../../docs/m3-verification.md)
+
+- [x] 3.1 Add checkpoints, pause, cancellation, resumption, limits and progress. Run A4 interruption cases and document recovery.
+- [x] 3.2 Implement incremental reuse, full verification, change history, retention and pinning. Compare reconstructed snapshots with A3 manifests.
+- [x] 3.3 Add empty-result confirmation, atomic promotion and disable/remove behavior. Check A1 and A4 preserve source files and previous views on failure.
 
 ## 4. CLI and transfer
 

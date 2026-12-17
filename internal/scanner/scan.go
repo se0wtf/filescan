@@ -9,6 +9,7 @@ import (
 	"os"
 	"path"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -17,12 +18,20 @@ import (
 )
 
 type Scope struct {
+	Workers       int      `json:"workers"`
+	Rate          int64    `json:"bytes_per_second"`
 	Mode          string   `json:"mode"`
 	IncludeHidden bool     `json:"include_hidden"`
 	Exclude       []string `json:"global_exclude,omitempty"`
 }
 
 func (s Scope) Resolve(kind string) (Scope, error) {
+	if s.Workers < 0 || s.Workers > 64 || s.Rate < 0 {
+		return s, errors.New("workers must be between 1 and 64 and rate cannot be negative")
+	}
+	if s.Workers == 0 {
+		s.Workers = 1
+	}
 	switch kind {
 	case "local", "external", "network":
 	default:
@@ -50,9 +59,18 @@ type File struct {
 	Modified  time.Time  `json:"mtime"`
 	Changed   time.Time  `json:"ctime"`
 	Born      *time.Time `json:"btime,omitempty"`
-	BLAKE3    string     `json:"blake3,omitempty"`
-	MD5       string     `json:"md5,omitempty"`
-	Verified  *time.Time `json:"verified_at,omitempty"`
+	Verification
+}
+
+type Verification struct {
+	Evidence
+	Reused     bool `json:"reused,omitempty"`
+	Checkpoint bool `json:"checkpoint,omitempty"`
+}
+type Evidence struct {
+	BLAKE3   string     `json:"blake3,omitempty"`
+	MD5      string     `json:"md5,omitempty"`
+	Verified *time.Time `json:"verified_at,omitempty"`
 }
 
 type Record struct {
@@ -73,17 +91,29 @@ type Summary struct {
 	BytesRead uint64 `json:"bytes_read"`
 }
 
+type Lookup func(path string, file File) (Verification, error)
+
 type walker struct {
+	lookup   Lookup
 	ctx      context.Context
 	scope    Scope
 	patterns []string
 	root     library.Root
 	emit     func(Record) error
 	totals   Summary
-	buffer   []byte
+	buffers  chan []byte
+	workers  sync.WaitGroup
+	progress *Progress
+	limit    limiter
+	cancel   context.CancelCauseFunc
+	mu       sync.Mutex
 }
 
 func Scan(ctx context.Context, l library.Library, scope Scope, emit func(Record) error) (Summary, error) {
+	return Run(ctx, l, scope, nil, &Progress{}, emit)
+}
+
+func Run(ctx context.Context, l library.Library, scope Scope, lookup Lookup, progress *Progress, emit func(Record) error) (Summary, error) {
 	scope, err := scope.Resolve(l.Kind)
 	if err != nil {
 		return Summary{}, err
@@ -107,20 +137,43 @@ func Scan(ctx context.Context, l library.Library, scope Scope, emit func(Record)
 	if st.Ino != l.Root.Inode || st.Mnt_id != l.Root.MountID {
 		return Summary{}, errors.New("root changed during open")
 	}
-	w := walker{ctx: ctx, scope: scope, root: l.Root, patterns: append(append([]string{}, scope.Exclude...), l.Exclusions...), emit: emit}
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	w := walker{lookup: lookup, ctx: ctx, scope: scope, root: l.Root, patterns: append(append([]string{}, scope.Exclude...), l.Exclusions...), emit: emit, progress: progress, cancel: cancel}
+	w.limit.rate = scope.Rate
 	if scope.Mode != "quick" {
-		w.buffer = make([]byte, 256<<10)
+		w.buffers = make(chan []byte, scope.Workers)
+		for range scope.Workers {
+			w.buffers <- make([]byte, 256<<10)
+		}
 	}
 	if err = w.walk(dir, ""); err != nil {
-		return w.totals, err
+		cancel(err)
 	}
-	if err = ctx.Err(); err != nil {
+	w.workers.Wait()
+	w.totals.BytesRead = progress.BytesRead.Load()
+	if err = context.Cause(ctx); err != nil {
 		return w.totals, err
 	}
 	return w.totals, l.Root.Check()
 }
 
 func (w *walker) send(r Record) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if err := w.ctx.Err(); err != nil {
+		return err
+	}
+	switch r.Type {
+	case "entry":
+		w.totals.Files++
+		w.totals.Bytes += r.File.Size
+		w.progress.Files.Add(1)
+	case "error":
+		w.totals.Errors++
+	case "excluded":
+		w.totals.Excluded++
+	}
 	if !utf8.ValidString(r.Path) {
 		r.RawPath = []byte(r.Path)
 	}
@@ -130,18 +183,30 @@ func (w *walker) failed(rel, scope string, err error) error {
 	if w.ctx.Err() != nil {
 		return w.ctx.Err()
 	}
-	w.totals.Errors++
 	return w.send(Record{Type: "error", Path: rel, Scope: scope, Error: err.Error(), Retryable: true})
 }
 func (w *walker) excluded(rel, reason string) error {
-	w.totals.Excluded++
 	return w.send(Record{Type: "excluded", Path: rel, Reason: reason})
 }
-func (w *walker) filter(rel, name string) string {
-	if !w.scope.IncludeHidden && strings.HasPrefix(name, ".") {
+
+// Excluded checks the entire path, including any pruned ancestors. It
+// also applies to previously observed paths missing from this traversal.
+func (s Scope) Excluded(rel string, local []string) bool {
+	for rel != "." && rel != "" && rel != "/" {
+		name := path.Base(rel)
+		if filter(rel, name, s.IncludeHidden, s.Exclude) != "" || filter(rel, name, true, local) != "" {
+			return true
+		}
+		rel = path.Dir(rel)
+	}
+	return false
+}
+
+func filter(rel, name string, includeHidden bool, patterns []string) string {
+	if !includeHidden && strings.HasPrefix(name, ".") {
 		return "hidden"
 	}
-	for _, pattern := range w.patterns {
+	for _, pattern := range patterns {
 		target := name
 		if strings.Contains(pattern, "/") {
 			target = rel
@@ -164,7 +229,7 @@ func (w *walker) walk(dir *os.File, prefix string) error {
 				return e
 			}
 			rel := path.Join(prefix, name)
-			if reason := w.filter(rel, name); reason != "" {
+			if reason := filter(rel, name, w.scope.IncludeHidden, w.patterns); reason != "" {
 				if e := w.excluded(rel, reason); e != nil {
 					return e
 				}
@@ -220,21 +285,20 @@ func (w *walker) visit(parent int, name, rel string) error {
 		birth := timestamp(st.Btime)
 		f.Born = &birth
 	}
-	if w.scope.Mode != "quick" {
+	if w.scope.Mode != "quick" && w.lookup != nil {
+		f.Verification, err = w.lookup(rel, f)
+		if err != nil {
+			return err
+		}
+	}
+	if w.scope.Mode != "quick" && f.Verified == nil {
 		// Reopen the pinned inode. A replacement at the original name cannot
 		// redirect the read to a symlink, FIFO or different regular file.
 		src, err := os.Open(fmt.Sprintf("/proc/self/fd/%d", fd))
 		if err != nil {
 			return w.failed(rel, "file", err)
 		}
-		n, err := verifyFile(w.ctx, src, w.buffer, parent, st, &f)
-		w.totals.BytesRead += n
-		err = errors.Join(err, src.Close())
-		if err != nil {
-			return w.failed(rel, "file", err)
-		}
+		return w.hash(src, parent, st, rel, f)
 	}
-	w.totals.Files++
-	w.totals.Bytes += st.Size
 	return w.send(Record{Type: "entry", Path: rel, File: &f})
 }

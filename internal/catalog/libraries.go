@@ -52,6 +52,18 @@ func (s *Store) Register(ctx context.Context, req library.Library) (library.Libr
 	if err != nil {
 		return req, err
 	}
+	var pending sql.NullString
+	var disabled bool
+	err = tx.QueryRowContext(ctx, "SELECT (SELECT id FROM jobs WHERE library=?), EXISTS(SELECT 1 FROM policies WHERE library=? AND disabled=1)", l.ID, l.ID).Scan(&pending, &disabled)
+	if err != nil {
+		return req, err
+	}
+	if disabled {
+		return req, fmt.Errorf("library %s disabled", l.ID)
+	}
+	if pending.Valid {
+		return req, fmt.Errorf("unfinished scan %s, resume or cancel it first", pending.String)
+	}
 	if err = library.ValidatePatterns(l.Exclusions); err != nil {
 		return req, err
 	}
@@ -105,4 +117,31 @@ func resolveLibrary(all []library.Library, req library.Library) (library.Library
 	}
 	req.ID = uuid.NewString()
 	return req, nil
+}
+
+func (s *Store) Disable(ctx context.Context, lib string, disabled bool) error {
+	result, err := s.db.ExecContext(ctx, `INSERT INTO policies(library,disabled)
+ SELECT id,? FROM libraries WHERE id=? AND NOT EXISTS(SELECT 1 FROM jobs WHERE library=libraries.id)
+ ON CONFLICT(library) DO UPDATE SET disabled=excluded.disabled`, disabled, lib)
+	if err != nil {
+		return err
+	}
+	if n, err := result.RowsAffected(); err != nil || n != 1 {
+		return errors.New("unknown library or unfinished scan")
+	}
+	return nil
+}
+
+func (s *Store) Remove(ctx context.Context, lib string, confirmed bool) error {
+	if !confirmed {
+		return errors.New("confirm removal of library history with --yes")
+	}
+	result, err := s.db.ExecContext(ctx, "DELETE FROM libraries WHERE id=? AND NOT EXISTS(SELECT 1 FROM jobs WHERE library=?)", lib, lib)
+	if err != nil {
+		return err
+	}
+	if n, err := result.RowsAffected(); err != nil || n != 1 {
+		return errors.New("unknown library or unfinished scan")
+	}
+	return nil
 }

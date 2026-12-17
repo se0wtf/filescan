@@ -22,3 +22,19 @@ grep -q -- "--library $id" /tmp/conflict
 filescan scan /remounted --library "$id" >/tmp/confirmed
 grep -q "\"id\":\"$id\"" /tmp/confirmed
 echo 'Verified 11 files on read-only sources, metadata scans and remount confirmation'
+
+# Reuse evidence from before the quick scan, then exercise catalog controls.
+grep -q '"bytes_read":0}' /tmp/confirmed
+test "$(grep -c '"reused":true' /tmp/confirmed)" -eq 3
+scan=$(sed -n '1s/.*"scan_id":"\([^"]*\)".*/\1/p' /tmp/a)
+filescan pin "$scan"
+filescan retain "$id" 1
+filescan history "$id" >/tmp/history
+test "$(wc -l </tmp/history)" -eq 2
+filescan disable "$id"
+if filescan scan /remounted >/dev/null 2>/tmp/disabled; then exit 1; fi
+filescan snapshot "$scan" >/tmp/original
+test "$(grep -c '"type":"entry"' /tmp/original)" -eq 3
+filescan remove "$id" --yes
+if filescan snapshot "$scan" >/dev/null 2>/tmp/removed; then exit 1; fi
+echo 'Verified reuse, pinned history, disable and removal with read-only mounts'
