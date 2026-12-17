@@ -2,7 +2,26 @@
 
 FileScan helps locate files on disconnected drives and verify migrations to a NAS. **M2 adds read-only filesystem scanning.** The CLI streams a manifest and saves library registrations in the local catalog. The server provides an embedded status page, retention settings, an ingest credential and catalog backup and restore. Snapshots, uploads, search, comparisons and S3 indexing are later milestones.
 
-## Run locally
+## Download a Linux build
+
+Sign in to GitHub and open [Test and build FileScan](https://github.com/se0wtf/filescan/actions/workflows/test-and-build.yml). Choose a successful run for the branch and commit you trust. Under **Artifacts**, download the archive for your machine. Use `uname -m` to check the architecture.
+
+| Machine | Artifact |
+|---|---|
+| `x86_64` (AMD or Intel) | `filescan-linux-amd64.tar.gz` |
+| `aarch64` (ARM64) | `filescan-linux-arm64.tar.gz` |
+
+Extract the archive into an empty directory. For example, on an AMD or Intel machine run
+
+```sh
+tar -xzf filescan-linux-amd64.tar.gz
+./filescan version
+./filescan serve
+```
+
+The executable includes the web UI. The workflow runs on pushes, pull requests and manual dispatches. It uploads both builds after `make check arm64` and the ARM64 installation and scanner tests pass.
+
+## Build locally
 
 Build on Linux with Go 1.26.12 or later, Node 24, npm and Make. Tests also use Python 3, a C compiler for Go's race detector, Playwright Chromium and Docker Compose.
 
