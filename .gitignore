@@ -1,0 +1,13 @@
+/bin/
+/web/node_modules/
+/web/dist/*
+/web/playwright-report/
+/web/test-results/
+*.db
+*.db-*
+*.filescan
+/sqlitebench-*/
+!/web/dist/.keep
+
+*.db.token
+*.db.lock

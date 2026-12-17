@@ -1,0 +1,11 @@
+A a/docs/toto.txt
+B a/photos/original.jpg
+F a/docs/save.txt
+C b/docs/gone.txt
+D b/docs/edit.txt
+A b/copy/toto.txt
+A nas/docs/toto.txt
+B nas/albums/renamed.jpg
+E nas/docs/edit.txt
+G nas/docs/save.txt
+F nas/old/save.txt

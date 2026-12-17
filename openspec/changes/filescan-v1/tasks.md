@@ -1,14 +1,16 @@
 # Implementation tasks
 
-Draft only. Start after explicit approval of the [proposal](proposal.md), [design](design.md), scenarios, [acceptance criteria](acceptance.md) and this checklist. Use separate feature branches and worktrees. Agree on interfaces before parallel work. No direct push to main, merge or deployment. Test IDs refer to the acceptance matrix.
+Owner approval recorded on 2026-12-17 for the [proposal](proposal.md), [design](design.md), scenarios, [acceptance criteria](acceptance.md) and this checklist. Use separate feature branches and worktrees. Agree on interfaces before parallel work. No direct push to main, merge or deployment. Test IDs refer to the acceptance matrix.
 
 ## 1. Foundation and installation
 
-- [ ] 1.1 Scaffold the Go module, web workspace, embedded assets and build targets. Verify one binary serves a smoke page without a Node runtime.
-- [ ] 1.2 Implement configuration precedence, protected paths, token generation and local binding. Test overrides, secret redaction and restart persistence in A9. Document standalone setup.
-- [ ] 1.3 Add SQLite migrations, local path selection, WAL, bounded writes and backup/restore. Exercise clean creation, migrations and damaged restore in A9.
-- [ ] 1.4 Build deterministic temporary fixture and Docker isolation harnesses. Verify fixture hashes independently and show the harness detects a deliberate test-only mutation in a disposable control tree.
-- [ ] 1.5 Run the initial A10 SQLite benchmark on 10M synthetic entries. Check BLAKE3 lookups, substring search and comparison counts with and without concurrent ingestion. Record reproducible timings, plans, disk and memory use per the [acceptance plan](acceptance.md#early-sqlite-benchmark).
+[Verification report](../../../docs/m1-verification.md) · [SQLite results](../../../docs/benchmark-m1.md)
+
+- [x] 1.1 Scaffold the Go module, web workspace, embedded assets and build targets. Verify one binary serves a smoke page without a Node runtime.
+- [x] 1.2 Implement configuration precedence, protected paths, token generation and local binding. Test overrides, secret redaction and restart persistence in A9. Document standalone setup.
+- [x] 1.3 Add SQLite migrations, local path selection, WAL, bounded writes and backup/restore. Exercise clean creation, migrations and damaged restore in A9.
+- [x] 1.4 Build deterministic temporary fixture and Docker isolation harnesses. Verify fixture hashes independently and show the harness detects a deliberate test-only mutation in a disposable control tree.
+- [x] 1.5 Run the initial A10 SQLite benchmark on 10M synthetic entries. Check BLAKE3 lookups, substring search and comparison counts with and without concurrent ingestion. Record reproducible timings, plans, disk and memory use per the [acceptance plan](acceptance.md#early-sqlite-benchmark).
 
 ## 2. Read-only scanning
 

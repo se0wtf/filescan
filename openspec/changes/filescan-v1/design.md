@@ -120,7 +120,7 @@ Apply flags over environment over TOML over stored UI settings over defaults. Lo
 
 ## Owner review
 
-The [retrospective decisions](discovery.md#retrospective-decisions) resolve Q84–Q88. The full V1 package still requires owner approval before implementation.
+The [retrospective decisions](discovery.md#retrospective-decisions) resolve Q84–Q88. The owner approved the V1 package on 2026-12-17.
 
 ## Risks / Trade-offs
 
@@ -128,4 +128,4 @@ The [retrospective decisions](discovery.md#retrospective-decisions) resolve Q84�
 - Single-writer contention can stall ingestion. Benchmark mixed workloads, queue depth, query latency and WAL growth.
 - Keeping laptop baselines costs space. Never evict unsent files automatically. Report insufficient disk space without invalidating the previous inventory.
 - Read-only source access does not prevent OS-managed access-time changes on ordinary writable mounts. Use read-only mounts for strong filesystem enforcement.
-- Review details proposed here include exit codes, token entry for web import, exact path matching, retention of pins beyond the normal window and the benchmark method. These are draft choices pending owner approval.
+- Approved review details include exit codes, token entry for web import, exact path matching, retention of pins beyond the normal window and the benchmark method.
