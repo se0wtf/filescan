@@ -1,0 +1,65 @@
+# Implementation tasks
+
+Draft only. Start after explicit approval of the [proposal](proposal.md), [design](design.md), scenarios, [acceptance criteria](acceptance.md) and this checklist. Use separate feature branches and worktrees. Agree on interfaces before parallel work. No direct push to main, merge or deployment. Test IDs refer to the acceptance matrix.
+
+## 1. Foundation and installation
+
+- [ ] 1.1 Scaffold the Go module, web workspace, embedded assets and build targets. Verify one binary serves a smoke page without a Node runtime.
+- [ ] 1.2 Implement configuration precedence, protected paths, token generation and local binding. Test overrides, secret redaction and restart persistence in A9. Document standalone setup.
+- [ ] 1.3 Add SQLite migrations, local path selection, WAL, bounded writes and backup/restore. Exercise clean creation, migrations and damaged restore in A9.
+- [ ] 1.4 Build deterministic temporary fixture and Docker isolation harnesses. Verify fixture hashes independently and show the harness detects a deliberate test-only mutation in a disposable control tree.
+- [ ] 1.5 Run the initial A10 SQLite benchmark on 10M synthetic entries. Check BLAKE3 lookups, substring search and comparison counts with and without concurrent ingestion. Record reproducible timings, plans, disk and memory use per the [acceptance plan](acceptance.md#early-sqlite-benchmark).
+
+## 2. Read-only scanning
+
+- [ ] 2.1 Implement identity, overlap rejection, mount checks, scope changes and output isolation. Exercise A1 and A2 including aliases and inaccessible directories.
+- [ ] 2.2 Implement regular-file traversal, hidden policy, exclusions and scoped errors. Assert exact generated manifests in A2 and document scan scope.
+- [ ] 2.3 Implement bounded single-pass hashing and metadata mode. Check A3 vectors, read counts, quick-scan history isolation and network defaults including empty and large files.
+
+## 3. Scans and snapshots
+
+- [ ] 3.1 Add checkpoints, pause, cancellation, resumption, limits and progress. Run A4 interruption cases and document recovery.
+- [ ] 3.2 Implement incremental reuse, full verification, change history, retention and pinning. Compare reconstructed snapshots with A3 manifests.
+- [ ] 3.3 Add empty-result confirmation, atomic promotion and disable/remove behavior. Check A1 and A4 preserve source files and previous views on failure.
+
+## 4. CLI and transfer
+
+- [ ] 4.1 Add interactive and machine-readable commands, saved connection and XDG paths. Test exit status, interruption, hidden and environment token entry, redaction and offline use. Document the chosen environment variable and CLI examples.
+- [ ] 4.2 Create portable inventory finalization, latest local baseline and isolated pending files. Open copied inventories without sidecars and run sequential offline scans in A5.
+- [ ] 4.3 Implement authenticated resumable transfer, validation, atomic commit and receipts. Check A5 malformed input and deduplication including a lost receipt and out-of-order delivery.
+- [ ] 4.4 Automatically upload all completed pending inventories across libraries after finalization. Verify offline deferral, receipt tracking, partial rejection, manual retry and recovery across CLI restarts in A5.
+
+## 5. Comparison engine
+
+- [ ] 5.1 Resolve and validate snapshot IDs, reject repeated libraries within a side and shared snapshots across sides, and implement evidence priority and independent path findings. Pass A7 fixture and randomized reference checks.
+- [ ] 5.2 Add content, copy and directional exact modes, extras, inverse runs, unknowns, counts and bytes. Document coverage denominators and verify the unequal-size, empty and mixed-evidence cases in A7 and A3.
+- [ ] 5.3 Expose temporary background jobs and filtered folder and file pages. Verify stable pagination and exact totals during concurrent ingestion.
+
+## 6. Browsing and search
+
+- [ ] 6.1 Add single-snapshot directory, detail and matching-copy queries. Verify offline fixture navigation and computed folder sizes.
+- [ ] 6.2 Implement filtered current and historical search. Verify removed-file search, wildcard boundaries and large pages. Document search syntax.
+- [ ] 6.3 Expose library controls, lightweight dashboard summaries and live server events. Assert never-scanned libraries appear and laptop progress is absent until upload.
+
+## 7. S3-compatible storage
+
+- [ ] 7.1 Implement named connections, prefix validation and paginated listing. Test A6 with generated objects and isolated credentials. Document provider limitations.
+- [ ] 7.2 Add selective metadata requests, provenance and retry handling. Enforce the A6 request audit, including multipart uploads and failures.
+
+## 8. Web application
+
+- [ ] 8.1 Build the responsive shell, themes, dashboard, activity, settings and scan controls. Test keyboard operation and overrides in A8.
+- [ ] 8.2 Implement library creation, token-protected import, lifecycle controls and snapshot explorer. Verify A1 and A8 with real containers and disconnected sources.
+- [ ] 8.3 Add global search, details and identical copies. Verify historical discovery in A8 and document browsing workflows.
+
+## 9. Missing-file workflow
+
+- [ ] 9.1 Build multi-library selection, mode choice, snapshot selection and reversal. Assert one snapshot per library per side, shared snapshot rejection and valid historical comparisons in Playwright.
+- [ ] 9.2 Implement missing-first reports with a separate visible section for unresolved missing paths, folder and file views, filters, modified details, evidence and temporary acknowledgements. Run A7 and A8 and document the classifications.
+- [ ] 9.3 Run the full three-root proof from generation through UI, repeat after restart and record expected versus observed results.
+
+## 10. Release verification
+
+- [ ] 10.1 Package both Linux architectures and Docker Compose with read-only mounts. Verify installation, update and recovery instructions on clean targets using A9.
+- [ ] 10.2 Repeat the M1 baseline and measure all A10 datasets, peak resources and cold and warm timings. Record reproducible commands, hardware, supported ranges and remaining bottlenecks.
+- [ ] 10.3 Run build, lint, race, integration, Docker, accessibility and browser suites. Inspect desktop and mobile layouts and console. Publish exact results, unresolved failures and skipped environments against A1–A10.

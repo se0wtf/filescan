@@ -1,0 +1,6 @@
+schema: spec-driven
+context: |
+  FileScan inventories read-only storage. Use only synthetic fixtures in development and tests.
+  Record discovery decisions in OpenSpec. Obtain explicit owner approval of the proposal,
+  design, acceptance criteria and tasks before implementation. Reapprove scope changes.
+  Use independent feature worktrees and agree on contracts before parallel implementation.
