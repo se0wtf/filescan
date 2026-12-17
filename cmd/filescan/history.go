@@ -7,7 +7,9 @@ import (
 	"flag"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strconv"
+	"strings"
 	"syscall"
 
 	"github.com/se0wtf/filescan/internal/catalog"
@@ -18,7 +20,7 @@ func manage(action string, args []string) error {
 	var id string
 	if action != "status" {
 		if len(args) == 0 {
-			return errors.New("expected ID")
+			return errUsage
 		}
 		id, args = args[0], args[1:]
 	}
@@ -78,13 +80,22 @@ func manage(action string, args []string) error {
 	case "retain":
 		return store.Retain(ctx, id, override, keep)
 	case "status":
-		return store.Jobs(ctx, emit)
+		if err = store.Jobs(ctx, emit); err != nil {
+			return err
+		}
+		return store.Transfers(ctx, false, func(d catalog.Delivery) error { return emit(transferEvent(d)) })
 	case "resume":
 		job, err := store.Resume(ctx, id, workers, rate)
 		if err != nil {
 			return err
 		}
-		return execute(ctx, job, keep, yes)
+		if job.Directory == "" {
+			job.Directory = c.ScanDir
+		}
+		if err = store.ProtectOutput(filepath.Join(job.Directory, ".output"), c.Roots); err != nil {
+			return err
+		}
+		return execute(ctx, store, job, keep, yes, c)
 	case "pause", "cancel":
 		return store.Interrupt(ctx, id, action == "cancel")
 	case "history":
@@ -98,4 +109,19 @@ func manage(action string, args []string) error {
 	default:
 		return errors.New("unknown command")
 	}
+}
+
+type deliveryEvent struct {
+	Type  string `json:"type"`
+	Retry string `json:"retry,omitempty"`
+	catalog.Delivery
+}
+
+func transferEvent(d catalog.Delivery) deliveryEvent {
+	state, retry := "pending", "filescan upload '"+strings.ReplaceAll(d.Path, "'", "'\\''")+"'"
+	if d.Accepted != "" {
+		state = "accepted"
+		retry = ""
+	}
+	return deliveryEvent{state, retry, d}
 }

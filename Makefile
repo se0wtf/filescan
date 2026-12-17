@@ -31,6 +31,8 @@ test: build
 	python3 tests/install.py
 	python3 tests/scan.py
 	python3 -B tests/history.py
+	python3 -B tests/transfer.py
+	python3 -B tests/delivery.py
 	python3 tests/history_storage.py
 	npm --prefix web test
 

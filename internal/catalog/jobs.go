@@ -13,14 +13,17 @@ import (
 )
 
 type Header struct {
-	Type     string          `json:"type"`
-	ID       string          `json:"scan_id"`
-	Library  library.Library `json:"library"`
-	Captured time.Time       `json:"captured_at"`
+	Delivered *time.Time      `json:"delivered_at,omitempty"`
+	Type      string          `json:"type"`
+	ID        string          `json:"scan_id"`
+	Library   library.Library `json:"library"`
+	Captured  time.Time       `json:"captured_at"`
 	scanner.Scope
 }
 
 type Job struct {
+	Directory string
+	Offline   bool
 	Header
 	store     *Store
 	attempt   int
@@ -28,16 +31,21 @@ type Job struct {
 	lastFlush time.Time
 }
 
-func (s *Store) Start(ctx context.Context, l library.Library, scope scanner.Scope) (*Job, error) {
+func (s *Store) Start(ctx context.Context, l library.Library, scope scanner.Scope, directory string, offline bool) (*Job, error) {
 	if err := s.claim(l.ID); err != nil {
 		return nil, err
 	}
-	h := Header{"scope", uuid.NewString(), l, time.Now().UTC(), scope}
+	h := Header{Type: "scope", ID: uuid.NewString(), Library: l, Captured: time.Now().UTC(), Scope: scope}
 	header, err := json.Marshal(h)
 	if err != nil {
 		return nil, err
 	}
-	result, err := s.db.ExecContext(ctx, `INSERT INTO jobs(library,id,header,attempt) SELECT id,?,?,1 FROM libraries WHERE id=?
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	result, err := tx.ExecContext(ctx, `INSERT INTO jobs(library,id,header,attempt) SELECT id,?,?,1 FROM libraries WHERE id=?
  AND NOT EXISTS(SELECT 1 FROM policies WHERE library=? AND disabled=1)`, h.ID, string(header), l.ID, l.ID)
 	if err != nil {
 		return nil, err
@@ -45,7 +53,10 @@ func (s *Store) Start(ctx context.Context, l library.Library, scope scanner.Scop
 	if n, err := result.RowsAffected(); err != nil || n != 1 {
 		return nil, errors.New("library disabled or removed")
 	}
-	return &Job{Header: h, store: s, attempt: 1}, nil
+	if _, err = tx.ExecContext(ctx, "INSERT INTO destinations VALUES(?,?,?)", l.ID, directory, offline); err != nil {
+		return nil, err
+	}
+	return &Job{Header: h, store: s, attempt: 1, Directory: directory, Offline: offline}, tx.Commit()
 }
 
 // Checkpoints are private to the scan. On resume each observed path must
@@ -148,11 +159,22 @@ func (j *Job) Flush() error {
 			f.Verification = scanner.Verification{}
 			r.File = &f
 		}
+		key := []byte(r.Path)
+		if r.RawPath != nil {
+			// Preserve the original bytes in the key and path_bytes. Canonical
+			// JSON uses the same replacement characters as the receiving decoder.
+			r.Path = string([]rune(r.Path))
+			r.Error = string([]rune(r.Error))
+			if r.File != nil {
+				r.File.Name = string([]rune(r.File.Name))
+				r.File.Extension = string([]rune(r.File.Extension))
+			}
+		}
 		record, e := json.Marshal(r)
 		if e != nil {
 			return e
 		}
-		if _, err = stmt.Exec(j.Library.ID, []byte(r.Path), j.attempt, string(record), proof, fresh); err != nil {
+		if _, err = stmt.Exec(j.Library.ID, key, j.attempt, string(record), proof, fresh); err != nil {
 			return err
 		}
 	}

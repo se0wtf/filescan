@@ -42,3 +42,31 @@ func TestPrecedence(t *testing.T) {
 		}
 	}
 }
+
+func TestScanDirectory(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XDG_DATA_HOME", dir)
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	t.Setenv("FILESCAN_SCAN_DIR", "")
+	c, err := config.Load(nil)
+	if err != nil || c.ScanDir != filepath.Join(dir, "filescan", "scan") || c.Connection != filepath.Join(dir, "filescan", "connection.json") {
+		t.Fatal(c, err)
+	}
+	file := filepath.Join(dir, "test.toml")
+	if err = os.WriteFile(file, []byte("scan_dir='/toml'"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		env   string
+		flags []string
+		want  string
+	}{
+		{"", nil, "/toml"}, {"/env", nil, "/env"}, {"/env", []string{"--scan-dir", "/flag"}, "/flag"},
+	} {
+		t.Setenv("FILESCAN_SCAN_DIR", test.env)
+		c, err = config.Load(append([]string{"--config", file}, test.flags...))
+		if err != nil || c.ScanDir != test.want {
+			t.Fatal(c, err)
+		}
+	}
+}

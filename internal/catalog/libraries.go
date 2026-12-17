@@ -16,8 +16,12 @@ type reader interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
 }
 
-func libraries(ctx context.Context, db reader) ([]library.Library, error) {
-	rows, err := db.QueryContext(ctx, "SELECT id,name,kind,root,filesystem,relative,inode,exclusions FROM libraries")
+func libraries(ctx context.Context, db reader, version int) ([]library.Library, error) {
+	query := "SELECT id,name,kind,root,filesystem,relative,inode,exclusions FROM libraries"
+	if version >= 4 {
+		query += " WHERE id NOT IN (SELECT library FROM imports)"
+	}
+	rows, err := db.QueryContext(ctx, query)
 	if err != nil {
 		return nil, err
 	}
@@ -44,7 +48,7 @@ func (s *Store) Register(ctx context.Context, req library.Library) (library.Libr
 		return req, err
 	}
 	defer tx.Rollback()
-	all, err := libraries(ctx, tx)
+	all, err := libraries(ctx, tx, len(migrations))
 	if err != nil {
 		return req, err
 	}

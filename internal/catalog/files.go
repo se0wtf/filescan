@@ -105,7 +105,7 @@ func checkDestination(db *sql.DB, dst string) error {
 		return err
 	}
 	if version >= 2 {
-		all, err := libraries(context.Background(), db)
+		all, err := libraries(context.Background(), db, version)
 		if err != nil {
 			return err
 		}

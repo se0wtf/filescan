@@ -15,10 +15,11 @@ import (
 )
 
 type Config struct {
-	Database, Listen string
-	Roots            []string
-	Exclude          []string
-	override         Setting
+	Database, Listen, ScanDir, Connection string
+	Offline, JSON, Quiet                  bool
+	Roots                                 []string
+	Exclude                               []string
+	override                              Setting
 }
 
 type Setting struct {
@@ -36,6 +37,8 @@ func (c Config) Retention(stored int) Setting {
 	}
 	return Setting{10, "default", false}
 }
+
+var ErrArguments = errors.New("invalid arguments, see filescan help")
 
 func Load(args []string) (Config, error) {
 	return LoadFlags(args, nil)
@@ -57,21 +60,25 @@ func LoadFlags(args []string, add func(*flag.FlagSet)) (Config, error) {
 	}
 	flags := flag.NewFlagSet("filescan", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
+	flags.BoolVar(&c.Offline, "offline", false, "skip delivery")
+	flags.BoolVar(&c.JSON, "json", false, "JSON events")
+	flags.BoolVar(&c.Quiet, "quiet", false, "suppress progress and entries")
 	file := flags.String("config", "", "TOML file")
-	for _, k := range []string{"listen", "database", "retention", "roots"} {
+	for _, k := range []string{"listen", "database", "retention", "roots", "scan-dir"} {
 		flags.String(k, "", "")
 	}
 	if add != nil {
 		add(flags)
 	}
 	if err = flags.Parse(args); err != nil || flags.NArg() != 0 {
-		return c, errors.New("invalid arguments, see filescan help")
+		return c, ErrArguments
 	}
 	explicit := *file != ""
 	if !explicit {
 		*file = filepath.Join(dir, "filescan", "config.toml")
 	}
 	var t struct {
+		ScanDir   string `toml:"scan_dir"`
 		Listen    string
 		Database  struct{ Path string }
 		Retention *int
@@ -90,13 +97,19 @@ func LoadFlags(args []string, add func(*flag.FlagSet)) (Config, error) {
 		if f := flags.Lookup(key); f.Value.String() != "" {
 			return f.Value.String(), "flag"
 		}
-		if env := os.Getenv("FILESCAN_" + strings.ToUpper(key)); env != "" {
+		if env := os.Getenv("FILESCAN_" + strings.ToUpper(strings.ReplaceAll(key, "-", "_"))); env != "" {
 			return env, "environment"
 		}
 		if fromFile != "" {
 			return fromFile, "toml"
 		}
 		return fallback, "default"
+	}
+	c.Connection = filepath.Join(dir, "filescan", "connection.json")
+	c.ScanDir, _ = resolve("scan-dir", t.ScanDir, filepath.Join(base, "filescan", "scan"))
+	c.ScanDir, err = filepath.Abs(c.ScanDir)
+	if err != nil {
+		return c, err
 	}
 	c.Database, _ = resolve("database", t.Database.Path, filepath.Join(base, "filescan", "filescan.db"))
 	c.Database, err = filepath.Abs(c.Database)

@@ -1,0 +1,29 @@
+CREATE TABLE outbox (
+    id TEXT PRIMARY KEY,
+    path TEXT NOT NULL,
+    captured INTEGER NOT NULL,
+    size INTEGER NOT NULL,
+    digest TEXT NOT NULL,
+    result TEXT NOT NULL DEFAULT '',
+    accepted TEXT
+) STRICT, WITHOUT ROWID;
+CREATE TABLE destinations (
+    library TEXT PRIMARY KEY REFERENCES jobs(library) ON DELETE CASCADE,
+    directory TEXT NOT NULL,
+    offline INTEGER NOT NULL
+) STRICT, WITHOUT ROWID;
+CREATE TABLE imports (
+    library TEXT PRIMARY KEY REFERENCES libraries(id) ON DELETE CASCADE
+) STRICT, WITHOUT ROWID;
+CREATE TABLE receipts (
+    id TEXT PRIMARY KEY,
+    digest TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    accepted TEXT NOT NULL
+) STRICT, WITHOUT ROWID;
+CREATE TABLE incoming (
+    id TEXT PRIMARY KEY,
+    digest TEXT NOT NULL,
+    size INTEGER NOT NULL
+) STRICT, WITHOUT ROWID;
+PRAGMA user_version = 4;
