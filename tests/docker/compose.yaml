@@ -1,0 +1,43 @@
+x-base: &base
+  image: ${COMPOSE_PROJECT_NAME}-smoke
+  read_only: true
+  user: "65532:65532"
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: ["/tmp:mode=1777,size=16m"]
+services:
+  fixtures:
+    <<: *base
+    build:
+      context: ../..
+      dockerfile: tests/docker/Dockerfile
+    network_mode: none
+    command: sh /tests/fixtures.sh generate
+    volumes: [drive-a:/fixtures/a, drive-b:/fixtures/b, nas:/fixtures/nas]
+  server:
+    <<: *base
+    command: filescan serve --listen 0.0.0.0:8080 --database /state/filescan.db --roots /fixtures/nas
+    volumes: [nas:/fixtures/nas:ro, state:/state]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+      interval: 1s
+      timeout: 3s
+      retries: 20
+  check:
+    <<: *base
+    volumes: [drive-a:/fixtures/a:ro, drive-b:/fixtures/b:ro, nas:/fixtures/nas:ro]
+    command:
+      - sh
+      - -ec
+      - |
+        wget -qO- http://server:8080/ | grep -q FileScan
+        wget -qO- http://server:8080/api/v1/settings | grep -q '"value":10'
+        sh /tests/fixtures.sh verify
+volumes:
+  drive-a: {}
+  drive-b: {}
+  nas: {}
+  state: {}
+networks:
+  default:
+    internal: true

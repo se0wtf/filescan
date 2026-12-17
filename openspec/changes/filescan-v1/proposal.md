@@ -1,6 +1,6 @@
 # FileScan V1
 
-**Draft for owner review.** Implementation requires explicit approval of this proposal, the [design](design.md), capability scenarios, [acceptance plan](acceptance.md) and [tasks](tasks.md).
+**Approved by the owner on 2026-12-17.** Approval covers this proposal, the [design](design.md), capability scenarios, [acceptance plan](acceptance.md) and [tasks](tasks.md).
 
 Review the [discovery record](discovery.md) for the 88 answers behind this draft. The [glossary](../../../GLOSSARY.md) defines the terms used here. OpenSpec is the canonical source of requirements.
 

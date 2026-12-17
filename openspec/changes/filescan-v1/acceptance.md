@@ -1,6 +1,6 @@
 # V1 acceptance and test strategy
 
-**Review draft. Nothing below is a test result.** The scenarios in the five capability specs define expected behavior. This plan specifies how to demonstrate it. Every run uses generated data and isolated state. No personal mounts, storage accounts, NAS data or production credentials.
+**Approved acceptance plan.** Test outcomes are recorded separately in the [M1 report](../../../docs/m1-verification.md). The scenarios in the five capability specs define expected behavior. This plan specifies how to demonstrate it. Every run uses generated data and isolated state. No personal mounts, storage accounts, NAS data or production credentials.
 
 ## First end-to-end proof
 
@@ -80,6 +80,6 @@ Run the first A10 measurement in M1, using a local on-disk database, representat
 
 - [x] Record the [retrospective decisions](discovery.md#retrospective-decisions) in the draft scenarios and acceptance plan.
 
-- [ ] Owner accepts capability scenarios, the generated fixture and release checks.
-- [ ] Owner accepts the design details called out in [design.md](design.md).
-- [ ] Owner accepts [proposal](proposal.md) and [implementation tasks](tasks.md) before coding.
+- [x] Owner accepts capability scenarios, the generated fixture and release checks.
+- [x] Owner accepts the design details called out in [design.md](design.md).
+- [x] Owner accepts [proposal](proposal.md) and [implementation tasks](tasks.md) before coding.
