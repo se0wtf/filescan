@@ -33,6 +33,7 @@ test: build
 	python3 -B tests/history.py
 	python3 -B tests/transfer.py
 	python3 -B tests/delivery.py
+	python3 -B tests/comparison.py
 	python3 tests/history_storage.py
 	npm --prefix web test
 

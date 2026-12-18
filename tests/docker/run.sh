@@ -9,7 +9,7 @@ docker compose run --rm --no-deps fixtures
 docker compose up --wait server
 docker compose run --rm --no-deps check
 # Pipe the disposable instance's generated credential without logging it.
-docker compose exec -T server cat /state/filescan.db.token |
+client_ids=$(docker compose exec -T server cat /state/filescan.db.token |
   docker compose run --rm --no-deps -T check sh -ec '
     export XDG_CONFIG_HOME=/tmp/config XDG_DATA_HOME=/tmp/data
     read -r FILESCAN_INGEST_TOKEN
@@ -22,9 +22,12 @@ docker compose exec -T server cat /state/filescan.db.token |
     filescan status >/tmp/status
     grep -q accepted_at /tmp/status
     if grep -q pending /tmp/status; then exit 1; fi
-    sh /tests/fixtures.sh verify
-    echo "Verified authenticated offline catch-up across two read-only drives"
-  '
+    sh /tests/fixtures.sh verify >&2
+    echo "Verified authenticated offline catch-up across two read-only drives" >&2
+    head -1 /tmp/offline
+    head -1 /tmp/batch
+  ' | sed -n 's/.*"scan_id":"\([^"]*\)".*/\1/p')
+printf '%s\n' "$client_ids" | docker compose exec -T server sh /tests/compare.sh
 docker compose exec -T server sh -ec '
   grep -q " /fixtures/nas ro," /proc/self/mountinfo
   test ! -e /fixtures/a/docs/toto.txt
