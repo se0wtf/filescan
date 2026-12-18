@@ -14,7 +14,7 @@ import (
 // Metadata and verification intervals are independent. An unchanged full
 // verification advances the evidence without copying the entry. Quick views
 // never join historical proofs into their current observations.
-func (j *Job) Publish(ctx context.Context, summary scanner.Summary, keep int, confirmed bool) error {
+func (j *Job) publish(ctx context.Context, summary scanner.Summary, keep int, confirmed bool, finished time.Time, tmp string, d Delivery) error {
 	if err := j.Flush(); err != nil {
 		return err
 	}
@@ -24,63 +24,16 @@ func (j *Job) Publish(ctx context.Context, summary scanner.Summary, keep int, co
 	}
 	defer tx.Rollback()
 	lib := j.Library.ID
-	if summary.Files == 0 {
-		if summary.Errors > 0 {
-			return errors.New("incomplete enumeration, refusing an empty snapshot")
-		}
-		var populated bool
-		if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM versions WHERE library=? AND stop IS NULL AND json_extract(record,'$.type')='entry')`, lib).Scan(&populated); err != nil {
-			return err
-		}
-		if populated && !confirmed {
-			return fmt.Errorf("empty replacement needs confirmation: filescan resume %s --yes or filescan cancel %s", j.ID, j.ID)
-		}
-	}
-	totals, err := json.Marshal(summary)
-	if err != nil {
-		return err
-	}
-	result, err := tx.ExecContext(ctx, `INSERT INTO snapshots(library,id,header,completed,totals)
- SELECT library,id,header,?,? FROM jobs WHERE id=? AND attempt=? AND control=''`, time.Now().UTC().Format(time.RFC3339Nano), string(totals), j.ID, j.attempt)
-	if err != nil {
-		return err
-	}
-	if n, err := result.RowsAffected(); err != nil || n != 1 {
-		return errors.New("scan no longer active")
-	}
-	seq, err := result.LastInsertId()
-	if err != nil {
-		return err
-	}
-	if _, err = tx.ExecContext(ctx, "DELETE FROM staged WHERE library=? AND attempt<>?", lib, j.attempt); err != nil {
-		return err
-	}
-	if err = j.changes(ctx, tx, seq); err != nil {
-		return err
-	}
-	for _, stmt := range []string{
-		`UPDATE proofs AS p SET stop=?2 WHERE p.library=?1 AND p.stop IS NULL AND NOT EXISTS (
- SELECT 1 FROM staged s JOIN versions v USING(library,path)
- WHERE s.library=p.library AND s.path=p.path AND v.stop IS NULL AND s.record=v.record AND s.fresh=0)`,
-		`UPDATE versions AS v SET stop=?2 WHERE v.library=?1 AND v.stop IS NULL AND NOT EXISTS (
- SELECT 1 FROM staged s WHERE s.library=v.library AND s.path=v.path AND s.record=v.record)`,
-		`INSERT INTO versions(library,path,start,record,first_seen)
- SELECT s.library,s.path,?2,s.record,coalesce(v.first_seen, (SELECT completed FROM snapshots WHERE seq=?2))
- FROM staged s LEFT JOIN versions v ON v.library=s.library AND v.path=s.path AND v.stop=?2
- WHERE s.library=?1 AND NOT EXISTS(SELECT 1 FROM versions a WHERE a.library=s.library AND a.path=s.path AND a.stop IS NULL)`,
-		`INSERT INTO proofs(library,path,start,proof) SELECT library,path,?2,proof FROM staged WHERE library=?1 AND fresh=1`,
-	} {
-		if _, err = tx.ExecContext(ctx, stmt, lib, seq); err != nil {
-			return err
-		}
-	}
-	if _, err = tx.ExecContext(ctx, "DELETE FROM jobs WHERE id=?", j.ID); err != nil {
+	if err = j.apply(ctx, tx, summary, confirmed, finished); err != nil {
 		return err
 	}
 	if err = prune(ctx, tx, lib, keep); err != nil {
 		return err
 	}
 	if err = j.Library.Root.Check(); err != nil {
+		return err
+	}
+	if err = queue(ctx, tx, tmp, d, j.Captured); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -125,10 +78,10 @@ func (s *Store) View(ctx context.Context, id string, emit func(any) error) error
 			return err
 		}
 		if proof.Valid && r.File != nil {
-			if err = json.Unmarshal([]byte(proof.String), &r.File.Evidence); err != nil {
+			if err = json.Unmarshal([]byte(proof.String), &r.File.Verification); err != nil {
 				return err
 			}
-			r.File.Reused = start.Int64 != seq
+			r.File.Reused = r.File.Reused || start.Int64 != seq
 		}
 		if err = emit(struct {
 			scanner.Record
@@ -174,4 +127,62 @@ func (s *Store) History(ctx context.Context, lib string, emit func(any) error) e
 		}
 	}
 	return rows.Err()
+}
+
+func (j *Job) apply(ctx context.Context, tx *sql.Tx, summary scanner.Summary, confirmed bool, finished time.Time) error {
+	lib := j.Library.ID
+	if summary.Files == 0 {
+		if summary.Errors > 0 {
+			return errors.New("incomplete enumeration, refusing an empty snapshot")
+		}
+		var populated bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM versions WHERE library=? AND stop IS NULL AND json_extract(record,'$.type')='entry')`, lib).Scan(&populated); err != nil {
+			return err
+		}
+		if populated && !confirmed {
+			return fmt.Errorf("empty replacement needs confirmation: filescan resume %s --yes or filescan cancel %s", j.ID, j.ID)
+		}
+	}
+	totals, err := json.Marshal(summary)
+	if err != nil {
+		return err
+	}
+	result, err := tx.ExecContext(ctx, `INSERT INTO snapshots(library,id,header,completed,totals)
+ SELECT library,id,header,?,? FROM jobs WHERE id=? AND attempt=? AND control=''`, finished.Format(time.RFC3339Nano), string(totals), j.ID, j.attempt)
+	if err != nil {
+		return err
+	}
+	if n, err := result.RowsAffected(); err != nil || n != 1 {
+		return errors.New("scan no longer active")
+	}
+	seq, err := result.LastInsertId()
+	if err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, "DELETE FROM staged WHERE library=? AND attempt<>?", lib, j.attempt); err != nil {
+		return err
+	}
+	if err = j.changes(ctx, tx, seq); err != nil {
+		return err
+	}
+	for _, stmt := range []string{
+		`UPDATE proofs AS p SET stop=?2 WHERE p.library=?1 AND p.stop IS NULL AND NOT EXISTS (
+ SELECT 1 FROM staged s JOIN versions v USING(library,path)
+ WHERE s.library=p.library AND s.path=p.path AND v.stop IS NULL AND s.record=v.record AND s.fresh=0)`,
+		`UPDATE versions AS v SET stop=?2 WHERE v.library=?1 AND v.stop IS NULL AND NOT EXISTS (
+ SELECT 1 FROM staged s WHERE s.library=v.library AND s.path=v.path AND s.record=v.record)`,
+		`INSERT INTO versions(library,path,start,record,first_seen)
+ SELECT s.library,s.path,?2,s.record,coalesce(v.first_seen, (SELECT completed FROM snapshots WHERE seq=?2))
+ FROM staged s LEFT JOIN versions v ON v.library=s.library AND v.path=s.path AND v.stop=?2
+ WHERE s.library=?1 AND NOT EXISTS(SELECT 1 FROM versions a WHERE a.library=s.library AND a.path=s.path AND a.stop IS NULL)`,
+		`INSERT INTO proofs(library,path,start,proof) SELECT library,path,?2,proof FROM staged WHERE library=?1 AND fresh!=0`,
+	} {
+		if _, err = tx.ExecContext(ctx, stmt, lib, seq); err != nil {
+			return err
+		}
+	}
+	if _, err = tx.ExecContext(ctx, "DELETE FROM jobs WHERE id=?", j.ID); err != nil {
+		return err
+	}
+	return nil
 }

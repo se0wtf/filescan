@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/se0wtf/filescan/internal/config"
 	"github.com/se0wtf/filescan/internal/library"
 	"github.com/se0wtf/filescan/internal/scanner"
+	"golang.org/x/term"
 )
 
 var (
@@ -49,7 +51,7 @@ func safeStream(stream *os.File, roots []library.Root, store *catalog.Store) boo
 
 func runScan(args []string) error {
 	if len(args) == 0 || args[0] == "" {
-		return errors.New("expected a scan path")
+		return errUsage
 	}
 	root, err := library.Inspect(args[0])
 	if err != nil {
@@ -124,6 +126,9 @@ func runScan(args []string) error {
 	if !safeStream(os.Stdout, roots, store) {
 		return errors.New("unsafe scan output destination")
 	}
+	if err = store.ProtectOutput(filepath.Join(c.ScanDir, ".output"), append(c.Roots, root.Path)); err != nil {
+		return err
+	}
 	l, err := store.Register(ctx, request)
 	if err != nil {
 		return err
@@ -132,7 +137,7 @@ func runScan(args []string) error {
 	if err != nil {
 		return err
 	}
-	job, err := store.Start(ctx, l, scope)
+	job, err := store.Start(ctx, l, scope, c.ScanDir, c.Offline)
 	if err != nil {
 		return err
 	}
@@ -140,15 +145,21 @@ func runScan(args []string) error {
 	if err != nil {
 		return err
 	}
-	return execute(ctx, job, c.Retention(retention).Value, yes)
+	return execute(ctx, store, job, c.Retention(retention).Value, yes, c)
 }
 
-func execute(ctx context.Context, job *catalog.Job, keep int, yes bool) error {
+func execute(parent context.Context, store *catalog.Store, job *catalog.Job, keep int, yes bool, c config.Config) error {
 	output := json.NewEncoder(os.Stdout)
-	if err := output.Encode(job.Header); err != nil {
-		return err
+	interactive := !c.JSON && term.IsTerminal(int(os.Stdout.Fd()))
+	if !c.Quiet {
+		if interactive {
+			fmt.Printf("Scanning %q (%s)\n", job.Library.Name, job.ID)
+		} else if err := output.Encode(job.Header); err != nil {
+			return err
+		}
 	}
-	ctx, cancel := context.WithCancelCause(ctx)
+	started := time.Now()
+	ctx, cancel := context.WithCancelCause(parent)
 	var progress scanner.Progress
 	done := make(chan struct{})
 	defer func() { cancel(nil); <-done }()
@@ -168,13 +179,25 @@ func execute(ctx context.Context, job *catalog.Job, keep int, yes bool) error {
 					return
 				}
 			case <-report.C:
-				json.NewEncoder(os.Stderr).Encode(map[string]any{"type": "progress", "scan_id": job.ID, "files": progress.Files.Load(), "bytes_read": progress.BytesRead.Load()})
+				if c.Quiet {
+					continue
+				}
+				bytes := progress.BytesRead.Load()
+				speed := uint64(float64(bytes) / time.Since(started).Seconds())
+				if interactive {
+					fmt.Fprintf(os.Stderr, "%d files, %d errors, %d bytes read, %d B/s\n", progress.Files.Load(), progress.Errors.Load(), bytes, speed)
+				} else {
+					json.NewEncoder(os.Stderr).Encode(map[string]any{"type": "progress", "scan_id": job.ID, "files": progress.Files.Load(), "errors": progress.Errors.Load(), "bytes_read": bytes, "bytes_per_second": speed})
+				}
 			}
 		}
 	}()
 	summary, err := scanner.Run(ctx, job.Library, job.Scope, job.Lookup, &progress, func(record scanner.Record) error {
 		if err := job.Stage(record); err != nil {
 			return err
+		}
+		if c.Quiet || interactive {
+			return nil
 		}
 		return output.Encode(record)
 	})
@@ -184,14 +207,27 @@ func execute(ctx context.Context, job *catalog.Job, keep int, yes bool) error {
 	if summary.Files == 0 {
 		fmt.Fprintln(os.Stderr, "No eligible files found. Check the mount and scan filters.")
 	}
-	if err = job.Publish(ctx, summary, keep, yes); err != nil {
+	delivery, err := job.Finalize(ctx, summary, keep, yes)
+	cancel(nil)
+	<-done
+	if err != nil {
 		return err
 	}
-	if err = output.Encode(struct {
-		Type string `json:"type"`
+	if interactive {
+		fmt.Printf("Completed %d files, %d errors, %d bytes read. Queued inventory %q\n", summary.Files, summary.Errors, summary.BytesRead, delivery.Path)
+	} else if err = output.Encode(struct {
+		Type  string `json:"type"`
+		ID    string `json:"scan_id"`
+		Path  string `json:"inventory"`
+		Retry string `json:"retry"`
 		scanner.Summary
-	}{"summary", summary}); err != nil {
+	}{"summary", job.ID, delivery.Path, transferEvent(delivery).Retry, summary}); err != nil {
 		return err
+	}
+	if !c.Offline && !job.Offline {
+		if err = deliver(parent, store, c, nil); err != nil {
+			return err
+		}
 	}
 	if summary.Errors != 0 {
 		return errPartial

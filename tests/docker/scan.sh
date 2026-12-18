@@ -1,6 +1,6 @@
 #!/bin/sh
 set -eu
-export FILESCAN_DATABASE=/tmp/client.db
+export FILESCAN_DATABASE=/tmp/client.db XDG_DATA_HOME=/tmp
 for drive in a b nas; do
   filescan scan "/fixtures/$drive" --type external > "/tmp/$drive"
   count=$(grep -c " $drive/" /tests/tree)

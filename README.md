@@ -1,6 +1,6 @@
 # FileScan
 
-FileScan helps locate files on disconnected drives and verify migrations to a NAS. **M3 adds resumable scans and local snapshot history.** The CLI streams a manifest and publishes completed scans in the local SQLite catalog. The server provides an embedded status page, retention settings, an ingest credential and catalog backup and restore. Portable inventories, uploads, search, comparisons and S3 indexing are later milestones.
+FileScan helps locate files on disconnected drives and verify migrations to a NAS. **M4 adds offline inventories and automatic uploads.** The CLI scans drives locally and sends completed inventories to a configured server. The server stores differential snapshot history in SQLite and includes a status page, retention settings, backup and restore. Search, comparisons, S3 indexing and the browser import form are later milestones.
 
 ## Download a Linux build
 
@@ -19,7 +19,7 @@ tar -xzf filescan-linux-amd64.tar.gz
 ./filescan serve
 ```
 
-The executable includes the web UI. The workflow runs on pushes, pull requests and manual dispatches. It uploads both builds after `make check arm64` and the ARM64 installation and scanner tests pass.
+The executable includes the web UI. The workflow runs on pushes, pull requests and manual dispatches. It uploads both builds after `make check arm64` and the ARM64 installation, scanner and transfer tests pass.
 
 ## Build locally
 
@@ -32,7 +32,7 @@ make setup build
 
 Open [the server overview](http://127.0.0.1:8080). The binary includes the React frontend and SQLite. Node is only required to build or test. Stop with Ctrl+C. Run `make arm64` to cross-compile the ARM64 executable.
 
-The default listener is loopback. The web interface has no login. Anyone with access can change unlocked preferences. Only expose it on a trusted private network. The ingest token is reserved for the upload protocol in M4.
+The default listener is loopback. The web interface has no login. Anyone with access can change unlocked preferences. Only expose it on a trusted private network. The upload API requires an ingest token.
 
 ## Scan a filesystem
 
@@ -50,15 +50,15 @@ Run the CLI on the Linux computer that has the drive mounted. Keep FileScan stat
 - Scans include empty and nonempty regular files. Each hard link has its own path and shares an inode with its aliases. A root argument can resolve through a symlink. Traversal skips symlinks, special files and nested mounts. Dot-prefixed entries and their descendants are hidden unless you pass `--include-hidden` for that run.
 - Set global exclusions in the top-level TOML `exclude` array. Repeated `--exclude` flags replace that library's saved list. Use `--clear-exclusions` to remove it. Patterns use Go `path.Match` syntax. Patterns with a slash match a root-relative path, others match a basename at any depth. Matching directories prune the entire subtree.
 
-Standard output is newline-delimited JSON. The first record gives the library and effective scope. Each following record describes an entry, an exclusion or a retryable error for a file or subtree. For invalid UTF-8 filenames, decode `path_bytes` from base64 to recover the exact relative path. The final summary gives counts, logical bytes and bytes read. Treat output without a summary as incomplete. Exit code 4 means there were entry errors. An empty scan emits a warning. A quick scan carries no digest or verification date.
+A terminal shows a human-readable scan summary. Pipe the output or use `--json` to get newline-delimited JSON. The first record gives the library and effective scope. Each following record describes an entry, an exclusion or a retryable error for a file or subtree. For invalid UTF-8 filenames, decode `path_bytes` from base64 to recover the exact relative path. The scan summary gives counts, logical bytes, bytes read and the inventory path. Transfer results follow separately. Treat output without a summary as incomplete. Exit code 4 means there were entry errors. An empty scan emits a warning. A quick scan carries no digest or verification date.
 
 ### Progress and recovery
 
-The scope record includes `scan_id` and `library.id`. Save these IDs for the commands below. Each second the CLI reports files processed and content bytes read on standard error. Use `--workers 4` for up to four concurrent hash operations (default 1, maximum 64). Set an aggregate read limit in bytes per second with `--rate 52428800` for 50 MiB/s. Zero means unlimited. Use the same database for all commands.
+The JSON scope record includes `scan_id` and `library.id`. Save these IDs for the commands below. Each second the CLI reports files processed and content bytes read on standard error. Use `--workers 4` for up to four concurrent hash operations (default 1, maximum 64). Set an aggregate read limit in bytes per second with `--rate 52428800` for 50 MiB/s. Zero means unlimited. Use the same database for all commands.
 
 | Command | Effect |
 |---|---|
-| `filescan status` | List unfinished scan IDs, attempt numbers and saved record counts. |
+| `filescan status` | List unfinished scans, checkpoint counts, pending uploads and the last receipt. |
 | `filescan pause SCAN_ID` | Request a pause from a second terminal. Ctrl+C or SIGTERM also preserves checkpoints and exits with code 130. |
 | `filescan resume SCAN_ID` | Validate the root and walk it again using the saved mode and filters. Optionally override `--workers` and `--rate`. |
 | `filescan cancel SCAN_ID` | Discard unfinished work, including a paused scan. Published snapshots remain available. |
@@ -81,7 +81,44 @@ Only successful publication changes the current snapshot. A completed scan can c
 
 The default is the ten latest snapshots plus any older pins. Metadata and verifications have separate validity intervals. For quick scans, inspect an earlier verified snapshot to see historical hashes. Move detection pairs unique additions and removals with matching inode, size and mtime and no conflicting hashes. Other cases remain separate. Enumeration errors and exclusions do not establish deletions.
 
-M3 saves history on the machine that runs the scanner. M4 adds portable inventories and delivery.
+## Send inventories to the NAS
+
+Run `filescan serve` on the NAS. Each laptop keeps a separate local catalog. Use the server's private `.token` file for the hidden prompt on the laptop. For the example URL, provide an HTTPS reverse proxy to the server on your VPN. Plain HTTP sends both the token and metadata in cleartext.
+
+```sh
+filescan connect https://filescan.home
+filescan scan /fixtures/drive-a --type external --offline
+filescan scan /fixtures/drive-b --type external
+filescan status
+```
+
+The first scan stays local. You can disconnect drive A. When the second scan finishes, FileScan sends both completed inventories automatically. The same catch-up runs after each normal connected scan across all libraries in that local catalog. It runs once per scan, with no background agent. `connect` saves one destination and credential in `$XDG_CONFIG_HOME/filescan/connection.json` with mode 0600. It works offline and checks authentication on delivery. Changing the destination redirects all outstanding deliveries.
+
+For automation, supply `FILESCAN_INGEST_TOKEN` only to `connect`. For example, with Bash tracing disabled and a private file already available locally, run
+
+```bash
+FILESCAN_INGEST_TOKEN="$(< /private/path/ingest.token)" filescan connect https://filescan.home
+```
+
+- **Local completion** produces a unique, standalone SQLite `.filescan` file with scan settings, timestamps, paths, metadata, evidence and errors. It contains no file contents or stored credentials. Filenames and paths can be sensitive. Keep the directory private and outside all libraries. The catalog retains the incremental baseline independently.
+- **Offline collection** works with `--offline` or without a saved connection. A resumed scan remembers its original directory and offline flag. The next normal connected scan includes outstanding files even when their directories were set with different `--scan-dir` overrides.
+- **Retry** with `filescan upload '/path/from/status.filescan'`. The original drive can stay disconnected. Status lists all pending deliveries with paths, results and retry commands plus the most recent receipt. Keep pending files in place. Acknowledged files stay on disk and are skipped automatically. You may remove those copies after confirming acceptance. Snapshot retention only prunes catalog history.
+- **Output** separates the local `summary` from each `accepted` or `pending` delivery event. Use `--json` for newline-delimited events and `--quiet` to suppress progress and individual entries. Progress goes to standard error. Transfer estimates use acknowledged bytes. Directory traversal has no known total.
+
+| Exit | Meaning |
+|---|---|
+| 0 | Requested work succeeded, including deliberate offline collection |
+| 1 | Operation failed |
+| 2 | Invalid command or argument syntax |
+| 3 | At least one requested delivery is unconfirmed, even if other uploads succeeded or the scan had entry errors |
+| 4 | Scan completed with entry errors and no failed delivery |
+| 130 | Interrupted |
+
+### Upload API
+
+Every request uses the ingest credential as a Bearer token. Initialize with `POST /api/v1/uploads` and JSON fields `scan_id`, `size` in bytes and `sha256` for the inventory. Read `offset` from the response or `GET /api/v1/uploads/{id}`. Send binary chunks up to 1 MiB with `PATCH /api/v1/uploads/{id}` and the matching `Upload-Offset` header. Finish with `POST /api/v1/uploads/{id}/complete`. A successful receipt includes `accepted_at`. An identical retry returns the saved receipt. A different digest for a committed ID returns HTTP 409.
+
+The server checks the digest and validates the inventory before publishing the snapshot and receipt together. It orders history by capture time and records delivery time separately. Imported paths describe the scanning machine and are never opened on the NAS. The API supports the planned browser import in M8.
 
 ## Settings
 
@@ -91,6 +128,7 @@ Explicit CLI flags take precedence over environment variables, TOML, stored web 
 |---|---|---|---|
 | `--listen` | `FILESCAN_LISTEN` | `listen` | `127.0.0.1:8080` |
 | `--database` | `FILESCAN_DATABASE` | `database.path` | `$XDG_DATA_HOME/filescan/filescan.db` |
+| `--scan-dir` | `FILESCAN_SCAN_DIR` | `scan_dir` | `$XDG_DATA_HOME/filescan/scan` |
 | `--retention` | `FILESCAN_RETENTION` | `retention` | 10, or set -1 to keep all |
 | `--roots` | `FILESCAN_ROOTS` | `roots` | No protected paths registered yet |
 
@@ -118,7 +156,7 @@ First startup creates a private credential alongside the database with suffix `.
 ./bin/filescan restore /path/to/new-backup.db
 ```
 
-Use a new backup path. The export can run while serving. Restore validates the staged copy's application ID, schema, version and integrity before replacing the local database. A running server, existing journal or unknown destination prevents replacement. For a damaged installation, restore to a fresh local path with `--database`. Preserve the original and its sidecars for recovery. Backups cover catalog data only. Keep configuration and credentials separate.
+Use a new backup path. The export can run while serving. Restore validates the staged copy's application ID, schema, version and integrity before replacing the local database. A running server, existing journal or unknown destination prevents replacement. For a damaged installation, restore to a fresh local path with `--database`. Preserve the original and its sidecars for recovery. Backups cover catalog data only. Preserve pending `.filescan` files separately along with configuration and credentials. Interrupted server transfers use the `.uploads` directory alongside the catalog. Clients can retransmit missing chunks.
 
 ## Verify
 
@@ -129,13 +167,13 @@ make benchmark
 ```
 
 - `make lint` checks Go formatting, vet, frontend formatting and TypeScript.
-- `make test` runs Go race tests, packaged CLI installation, scan and recovery checks, and React component tests. Run as a non-root user for permission tests. Install `strace` to include the scanner syscall check.
+- `make test` runs Go race tests, packaged CLI installation, scan, recovery, offline delivery and HTTP fault tests, and React component tests. Run as a non-root user for permission tests. Install `strace` to include the scanner syscall check.
 - `make e2e` launches the actual binary on an ephemeral loopback port with an empty executable search path. Playwright checks desktop and mobile layouts, console errors, accessibility, theme switching and persistence.
-- `make docker-test` generates three fixture trees in temporary Docker volumes, validates independent SHA-256 expectations, detects a deliberate control mutation and verifies scans on read-only mounts, remount confirmation, service startup, backup, restore and restart. The test image runs as a non-root user on an internal network without host source mounts.
+- `make docker-test` generates three fixture trees in temporary Docker volumes, validates independent SHA-256 expectations, detects a deliberate control mutation and verifies scans on read-only mounts, remount confirmation, authenticated catch-up, service startup, backup, restore and restart. The test image runs as a non-root user on an internal network without host source mounts.
 - `make benchmark` runs the [10M-entry SQLite baseline](docs/benchmark-m1.md). Run separately from quick checks.
 - For a Linux ARM64 smoke test under user-mode emulation run `python3 tests/install.py "$(command -v qemu-aarch64-static)" ./bin/filescan-arm64` after installing the emulator.
 
-See the [M1 report](docs/m1-verification.md), [M2 report](docs/m2-verification.md) and [M3 report](docs/m3-verification.md) for results and limitations.
+See the [M1 report](docs/m1-verification.md), [M2 report](docs/m2-verification.md), [M3 report](docs/m3-verification.md) and [M4 report](docs/m4-verification.md) for results and limitations.
 
 ## Approved V1 plan
 

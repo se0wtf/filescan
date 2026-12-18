@@ -13,6 +13,7 @@ import (
 
 // Progress is safe to sample while the walker and hash workers are running.
 type Progress struct {
+	Errors    atomic.Int64
 	Files     atomic.Int64
 	BytesRead atomic.Uint64
 }

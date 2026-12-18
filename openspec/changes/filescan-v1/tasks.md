@@ -30,10 +30,12 @@ Owner approval recorded on 2026-12-17 for the [proposal](proposal.md), [design](
 
 ## 4. CLI and transfer
 
-- [ ] 4.1 Add interactive and machine-readable commands, saved connection and XDG paths. Test exit status, interruption, hidden and environment token entry, redaction and offline use. Document the chosen environment variable and CLI examples.
-- [ ] 4.2 Create portable inventory finalization, latest local baseline and isolated pending files. Open copied inventories without sidecars and run sequential offline scans in A5.
-- [ ] 4.3 Implement authenticated resumable transfer, validation, atomic commit and receipts. Check A5 malformed input and deduplication including a lost receipt and out-of-order delivery.
-- [ ] 4.4 Automatically upload all completed pending inventories across libraries after finalization. Verify offline deferral, receipt tracking, partial rejection, manual retry and recovery across CLI restarts in A5.
+[Verification report](../../../docs/m4-verification.md)
+
+- [x] 4.1 Add interactive and machine-readable commands, saved connection and XDG paths. Test exit status, interruption, hidden and environment token entry, redaction and offline use. Document the chosen environment variable and CLI examples.
+- [x] 4.2 Create portable inventory finalization, latest local baseline and isolated pending files. Open copied inventories without sidecars and run sequential offline scans in A5.
+- [x] 4.3 Implement authenticated resumable transfer, validation, atomic commit and receipts. Check A5 malformed input and deduplication including a lost receipt and out-of-order delivery.
+- [x] 4.4 Automatically upload all completed pending inventories across libraries after finalization. Verify offline deferral, receipt tracking, partial rejection, manual retry and recovery across CLI restarts in A5.
 
 ## 5. Comparison engine
 

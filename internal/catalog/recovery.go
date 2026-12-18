@@ -67,6 +67,9 @@ func (s *Store) Resume(ctx context.Context, id string, workers int, rate int64) 
 	if err != nil {
 		return nil, err
 	}
+	if err = s.db.QueryRowContext(ctx, "SELECT directory,offline FROM destinations WHERE library=?", j.Library.ID).Scan(&j.Directory, &j.Offline); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, err
+	}
 	j.store = s
 	return &j, nil
 }

@@ -17,6 +17,7 @@ import (
 
 	"github.com/se0wtf/filescan/internal/catalog"
 	"github.com/se0wtf/filescan/internal/config"
+	"github.com/se0wtf/filescan/internal/transfer"
 	"github.com/se0wtf/filescan/web"
 )
 
@@ -26,6 +27,8 @@ const usage = `FileScan
                      [--mode quick|incremental|full] [--include-hidden]
                      [--exclude PATTERN ... | --clear-exclusions]
                      [--workers N] [--rate BYTES_PER_SECOND] [--yes]
+  filescan connect URL  (hidden prompt or FILESCAN_INGEST_TOKEN)
+  filescan upload FILE
   filescan status
   filescan pause|cancel SCAN_ID
   filescan resume SCAN_ID [--rate BYTES_PER_SECOND] [--workers N] [--yes]
@@ -38,6 +41,7 @@ const usage = `FileScan
   filescan restore FILE
   filescan version
 
+Scan and resume: --offline --quiet --json  (scan also accepts --scan-dir PATH)
 Options after these commands: --config FILE --database FILE --roots PATH[:PATH...]
 Serve defaults to 127.0.0.1:8080. Restore requires a stopped server.`
 
@@ -46,6 +50,12 @@ func main() {
 	if err := run(os.Args[1:]); err != nil {
 		if !errors.Is(err, errUnsafeStderr) {
 			fmt.Fprintln(os.Stderr, "filescan:", err)
+		}
+		if errors.Is(err, errUsage) || errors.Is(err, config.ErrArguments) {
+			os.Exit(2)
+		}
+		if errors.Is(err, errPending) {
+			os.Exit(3)
 		}
 		if errors.Is(err, errPartial) {
 			os.Exit(4)
@@ -70,14 +80,16 @@ func run(args []string) error {
 		return nil
 	case "retain", "enable", "disable", "remove", "status", "resume", "cancel", "pause", "snapshot", "changes", "history", "pin", "unpin":
 		return manage(action, args)
+	case "connect", "upload":
+		return remote(action, args)
 	case "scan":
 		return runScan(args)
 	case "version":
-		fmt.Println("FileScan M3")
+		fmt.Printf("FileScan M4 (inventory format %d)\n", catalog.InventoryVersion)
 		return nil
 	case "backup", "restore":
 		if len(args) < 1 {
-			return errors.New("expected a file path")
+			return errUsage
 		}
 		var err error
 		path, err = filepath.Abs(args[0])
@@ -87,7 +99,7 @@ func run(args []string) error {
 		args = args[1:]
 	case "serve":
 	default:
-		return errors.New("unknown command, see filescan help")
+		return errUsage
 	}
 	c, err := config.Load(args)
 	if err != nil {
@@ -141,6 +153,10 @@ func openServer(c config.Config) (*server, error) {
 		return nil, err
 	}
 	mux := http.NewServeMux()
+	if err = transfer.Register(mux, s, c); err != nil {
+		s.Close()
+		return nil, err
+	}
 	mux.Handle("/", web.Assets())
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		if _, err := s.Retention(r.Context()); err != nil {

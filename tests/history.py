@@ -138,14 +138,14 @@ def exercise(home, command):
         run("pause", job)
         assert proc.wait(timeout=10) == 130
     run("cancel", job)
-    assert not run("status")
+    assert not any(r["type"] == "unfinished" for r in run("status"))
     run("resume", job, code=1)
     with start("--rate", "1") as proc:
         job = read(proc.stdout)["scan_id"]
         run("resume", job, code=1)
         run("cancel", job)
         assert proc.wait(timeout=10) == 130
-    assert not run("status")
+    assert not any(r["type"] == "unfinished" for r in run("status"))
     assert run("history", lib)[0]["scan_id"] == header["scan_id"]
 
     run("retain", lib, "-1")

@@ -171,6 +171,7 @@ func (w *walker) send(r Record) error {
 		w.progress.Files.Add(1)
 	case "error":
 		w.totals.Errors++
+		w.progress.Errors.Add(1)
 	case "excluded":
 		w.totals.Excluded++
 	}
