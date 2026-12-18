@@ -38,7 +38,7 @@ func parseWindow(r *http.Request) (window, error) {
 			return w, badQuery
 		}
 		switch key {
-		case "reverse", "probable":
+		case "reverse", "probable", "direct":
 			if values[0] != "true" && values[0] != "false" {
 				return w, badQuery
 			}
@@ -87,6 +87,14 @@ func selectRows(q url.Values, side int, mode string) (selection, error) {
 		s.order = "path,lib,id"
 	case "size":
 		s.order = "size DESC,path,lib,id"
+	case "extension", "directory":
+		if s.folders {
+			return s, badQuery
+		}
+		s.order = "ext,path,lib,id"
+		if q.Get("sort") == "directory" {
+			s.order = "substr(CAST(path AS BLOB),1,length(CAST(path AS BLOB))-length(CAST(name AS BLOB))),path,lib,id"
+		}
 	case "library":
 		s.order = "lib,path,id"
 	default:
@@ -131,6 +139,13 @@ func selectRows(q url.Values, side int, mode string) (selection, error) {
 		s.prefix = dir + "/"
 		s.scope += " AND path>=? AND path<?"
 		s.args = append(s.args, s.prefix, dir+"0")
+	}
+	if q.Get("direct") == "true" {
+		if s.folders {
+			return s, badQuery
+		}
+		s.scope += " AND instr(substr(CAST(path AS BLOB),?),x'2f')=0"
+		s.args = append(s.args, len(s.prefix)+1)
 	}
 	return s, nil
 }

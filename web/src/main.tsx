@@ -1,3 +1,4 @@
+import { Compare } from "./compare";
 import { FileSearch } from "./search";
 import { LibraryView } from "./library";
 import { useState, useEffect } from "react";
@@ -10,6 +11,7 @@ import {
 import { Dashboard } from "./dashboard";
 import {
   Activity,
+  ArrowLeftRight,
   Database,
   LayoutGrid,
   LibraryBig,
@@ -57,6 +59,7 @@ function Theme() {
 const links = [
   ["dashboard", "Dashboard", LayoutGrid],
   ["libraries", "Libraries", LibraryBig],
+  ["compare", "Compare", ArrowLeftRight],
   ["search", "Search", Search],
   ["activity", "Activity", Activity],
   ["settings", "Settings", Settings2],
@@ -193,6 +196,8 @@ function App() {
               />
             </div>
           )
+        ) : catalog.data && page === "compare" ? (
+          <Compare libraries={catalog.data.items} />
         ) : catalog.data && page === "search" ? (
           <FileSearch libraries={catalog.data.items} />
         ) : catalog.data && page.startsWith("libraries/") ? (

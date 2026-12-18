@@ -70,9 +70,11 @@ Owner approval recorded on 2026-12-17 for the [proposal](proposal.md), [design](
 
 ## 9. Missing-file workflow
 
-- [ ] 9.1 Build multi-library selection, mode choice, snapshot selection and reversal. Assert one snapshot per library per side, shared snapshot rejection and valid historical comparisons in Playwright.
-- [ ] 9.2 Implement missing-first reports with a separate visible section for unresolved missing paths, folder and file views, filters, modified details, evidence and temporary acknowledgements. Run A7 and A8 and document the classifications.
-- [ ] 9.3 Run the full three-root proof from generation through UI, repeat after restart and record expected versus observed results.
+[Verification report](../../../docs/m9-verification.md) · [Web guide](../../../docs/web.md#compare-drives-with-the-nas)
+
+- [x] 9.1 Build multi-library selection, mode choice, snapshot selection and reversal. Assert one snapshot per library per side, shared snapshot rejection and valid historical comparisons in Playwright.
+- [x] 9.2 Implement missing-first reports with a separate visible section for unresolved missing paths, folder and file views, filters, modified details, evidence and temporary acknowledgements. Run A7 and A8 and document the classifications.
+- [x] 9.3 Run the full three-root proof from generation through UI, repeat after restart and record expected versus observed results.
 
 ## 10. Release verification
 
