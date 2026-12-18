@@ -24,7 +24,7 @@ func (j *Job) changes(ctx context.Context, tx *sql.Tx, seq int64) error {
  FROM staged s LEFT JOIN versions v ON v.library=s.library AND v.path=s.path AND v.stop IS NULL
  LEFT JOIN proofs p ON p.library=s.library AND p.path=s.path AND p.stop IS NULL
  WHERE s.library=?1 AND (v.record IS NOT s.record OR (p.proof IS NOT NULL AND s.proof IS NOT NULL
- AND json_extract(p.proof,'$.blake3')!=json_extract(s.proof,'$.blake3')))`,
+ AND (json_extract(p.proof,'$.blake3')!=json_extract(s.proof,'$.blake3') OR json_extract(p.proof,'$.md5')!=json_extract(s.proof,'$.md5'))))`,
 		// A quick scan can observe changed ctime and end the active proof
 		// before the next verification. Compare against the last retained
 		// proof in the same uninterrupted observation of this path.
@@ -81,6 +81,10 @@ func (j *Job) changes(ctx context.Context, tx *sql.Tx, seq int64) error {
 		}
 	}
 
+	// Objects have no inodes.
+	if j.Library.S3 != nil {
+		return nil
+	}
 	// Only pair unique removals and additions with the same inode and
 	// compatible content evidence. Ambiguous hard links remain separate.
 	_, err = tx.ExecContext(ctx, `WITH candidates AS (

@@ -40,8 +40,10 @@ func (j *Job) publish(ctx context.Context, summary scanner.Summary, keep int, co
 	if err = refreshStats(ctx, tx, lib); err != nil {
 		return err
 	}
-	if err = j.Library.Root.Check(); err != nil {
-		return err
+	if j.Library.S3 == nil {
+		if err = j.Library.Root.Check(); err != nil {
+			return err
+		}
 	}
 	if tmp != "" {
 		if err = queue(ctx, tx, tmp, d, j.Captured); err != nil {
@@ -173,6 +175,17 @@ func (j *Job) apply(ctx context.Context, tx *sql.Tx, summary scanner.Summary, co
 	}
 	if _, err = tx.ExecContext(ctx, "DELETE FROM staged WHERE library=? AND attempt<>?", lib, j.attempt); err != nil {
 		return err
+	}
+	// An unchanged remote checksum carries no new verification timestamp.
+	// Reuse its interval only when both the evidence and metadata agree.
+	if j.Library.S3 != nil {
+		_, err = tx.ExecContext(ctx, `UPDATE staged AS s SET fresh=0 WHERE s.library=? AND s.fresh=1
+ AND EXISTS(SELECT 1 FROM versions v JOIN proofs p USING(library,path)
+ WHERE v.library=s.library AND v.path=s.path AND v.stop IS NULL AND p.stop IS NULL
+ AND s.record=v.record AND s.proof=p.proof)`, lib)
+		if err != nil {
+			return err
+		}
 	}
 	if err = j.changes(ctx, tx, seq); err != nil {
 		return err

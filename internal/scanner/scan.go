@@ -51,7 +51,30 @@ func (s Scope) Resolve(kind string) (Scope, error) {
 	return s, library.ValidatePatterns(s.Exclude)
 }
 
+// ResolveServer keeps S3 out of CLI scanning and portable uploads.
+func (s Scope) ResolveServer(kind string) (Scope, error) {
+	if kind != "s3" {
+		return s.Resolve(kind)
+	}
+	if s.Mode != "" && s.Mode != "metadata" || s.Rate != 0 || s.Workers < 0 || s.Workers > 64 {
+		return s, errors.New("S3 only supports metadata scans")
+	}
+	s.Mode = "metadata"
+	s.Workers = max(1, s.Workers)
+	return s, library.ValidatePatterns(s.Exclude)
+}
+
+type Object struct {
+	RcloneTime   bool      `json:"rclone_mtime,omitempty"`
+	Key          string    `json:"key"`
+	ETag         string    `json:"etag,omitempty"`
+	StorageClass string    `json:"storage_class,omitempty"`
+	LastModified time.Time `json:"last_modified"`
+	Checksum     string    `json:"checksum_source"`
+}
+
 type File struct {
+	Object    *Object    `json:"object,omitempty"`
 	Name      string     `json:"name"`
 	Extension string     `json:"extension"`
 	Size      uint64     `json:"size"`
@@ -84,6 +107,7 @@ type Record struct {
 	Reason    string `json:"reason,omitempty"`
 }
 type Summary struct {
+	Checksums int64  `json:"checksum_only,omitempty"`
 	Files     int64  `json:"files"`
 	Errors    int64  `json:"errors"`
 	Excluded  int64  `json:"excluded"`

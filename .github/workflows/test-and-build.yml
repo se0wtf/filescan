@@ -50,6 +50,7 @@ jobs:
           python3 -B tests/transfer.py "$(command -v qemu-aarch64-static)" ./bin/filescan-arm64
           python3 -B tests/comparison.py "$(command -v qemu-aarch64-static)" ./bin/filescan-arm64
           python3 -B tests/exploration.py "$(command -v qemu-aarch64-static)" ./bin/filescan-arm64
+          python3 -B tests/s3.py "$(command -v qemu-aarch64-static)" ./bin/filescan-arm64
 
       - name: Package the tested executables
         run: |

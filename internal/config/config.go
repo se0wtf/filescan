@@ -15,6 +15,7 @@ import (
 )
 
 type Config struct {
+	S3                                    map[string]S3Connection `json:"-"`
 	Database, Listen, ScanDir, Connection string
 	Offline, JSON, Quiet                  bool
 	Roots                                 []string
@@ -78,7 +79,8 @@ func LoadFlags(args []string, add func(*flag.FlagSet)) (Config, error) {
 		*file = filepath.Join(dir, "filescan", "config.toml")
 	}
 	var t struct {
-		ScanDir   string `toml:"scan_dir"`
+		S3        map[string]S3Connection `toml:"s3"`
+		ScanDir   string                  `toml:"scan_dir"`
 		Listen    string
 		Database  struct{ Path string }
 		Retention *int
@@ -117,6 +119,10 @@ func LoadFlags(args []string, add func(*flag.FlagSet)) (Config, error) {
 		return c, err
 	}
 	c.Listen, _ = resolve("listen", t.Listen, "127.0.0.1:8080")
+	c.S3 = t.S3
+	if err = validateS3(c.S3); err != nil {
+		return c, err
+	}
 	c.Roots = t.Roots
 	c.Exclude = t.Exclude
 	if roots, _ := resolve("roots", "", ""); roots != "" {

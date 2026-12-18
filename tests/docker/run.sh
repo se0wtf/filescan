@@ -5,6 +5,7 @@ export COMPOSE_PROJECT_NAME="filescan-smoke-$$"
 cleanup() { docker compose down --volumes --remove-orphans --rmi local; }
 trap cleanup EXIT
 docker compose build fixtures
+docker compose run --rm --no-deps check s3-audit -test.v -test.timeout=60s
 docker compose run --rm --no-deps fixtures
 docker compose up --wait server
 docker compose run --rm --no-deps check

@@ -48,8 +48,8 @@ const directoryQuery = `WITH scoped AS (
 ), children AS (
  SELECT *,CASE WHEN slash=0 THEN path ELSE substr(path,1,?2+slash-1) END child FROM scoped
 )
-SELECT child,slash>0,count(*) files,sum(size) bytes,max(modified) latest
- FROM children GROUP BY child ORDER BY `
+SELECT child,slash>0 folder,count(*) files,sum(size) bytes,max(modified) latest
+ FROM children GROUP BY child,folder ORDER BY `
 
 func (s *Store) Directory(ctx context.Context, id, dir, sort string, desc bool, limit, offset int) ([]Child, error) {
 	column := map[string]string{"": "child", "name": "child", "size": "bytes", "files": "files", "mtime": "latest"}[sort]
@@ -66,7 +66,7 @@ func (s *Store) Directory(ctx context.Context, id, dir, sort string, desc bool, 
 		args = []any{id, len(dir) + 1, []byte(dir + "/"), []byte(dir + "0")}
 	}
 	query := fmt.Sprintf(directoryQuery, bounds)
-	rows, err := s.db.QueryContext(ctx, query+column+",child LIMIT ? OFFSET ?", append(args, limit, offset)...)
+	rows, err := s.db.QueryContext(ctx, query+column+",child,folder LIMIT ? OFFSET ?", append(args, limit, offset)...)
 	if err != nil {
 		return nil, err
 	}
@@ -150,7 +150,7 @@ func (s *Store) PathHistory(ctx context.Context, lib, raw string, limit, offset 
 func (s *Store) ScanErrors(ctx context.Context, id string, limit, offset int) ([]scanner.Record, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT v.record FROM snapshots s
  JOIN versions v ON v.library=s.library AND v.start<=s.seq AND (v.stop IS NULL OR v.stop>s.seq)
- WHERE s.id=? AND json_extract(v.record,'$.type')='error' ORDER BY v.path LIMIT ? OFFSET ?`, id, limit, offset)
+ WHERE s.id=? AND json_extract(v.record,'$.error') IS NOT NULL ORDER BY v.path LIMIT ? OFFSET ?`, id, limit, offset)
 	if err != nil {
 		return nil, err
 	}

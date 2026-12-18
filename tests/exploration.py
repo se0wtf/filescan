@@ -209,7 +209,14 @@ def exercise(home):
     many = scan(bulk, "--mode", "quick")
     bulk.rename(home / "unmounted")
     db = sqlite3.connect(env["FILESCAN_DATABASE"])
-    db.executescript("""
+    old = Path("internal/catalog/migrations/002.sql").read_text()
+    db.executescript(f"""
+        DROP TABLE s3_roots;
+        CREATE TEMP TABLE old_libraries AS SELECT * FROM libraries;
+        DROP TABLE libraries;
+        {old}
+        INSERT INTO libraries SELECT * FROM old_libraries;
+        DROP TABLE old_libraries;
         DROP TABLE server_jobs;
         DROP TABLE coverage_stats;
         DROP TABLE trigrams;

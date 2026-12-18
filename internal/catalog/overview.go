@@ -27,7 +27,7 @@ func refreshStats(ctx context.Context, tx *sql.Tx, lib string) error {
  JOIN versions v ON v.library=p.library AND v.path=p.path AND v.stop IS NULL
  JOIN entries e ON e.library=v.library AND e.path=v.path AND e.start=v.start
  JOIN snapshots s ON s.seq=(SELECT max(seq) FROM snapshots WHERE library=p.library)
- WHERE p.stop IS NULL AND json_extract(s.header,'$.mode')!='quick'`+where+`
+ WHERE p.stop IS NULL AND json_extract(p.proof,'$.blake3') IS NOT NULL AND json_extract(s.header,'$.mode')!='quick'`+where+`
  GROUP BY p.library,json_extract(p.proof,'$.blake3'),e.size
  ) GROUP BY library`, args...)
 	return err
@@ -53,8 +53,9 @@ func (s *Store) Overview(ctx context.Context, lib string, limit, offset int) ([]
 	query := `SELECT l.id,l.name,l.kind,l.root,l.filesystem,l.relative,l.inode,l.exclusions,
  i.library IS NOT NULL,coalesce(d.disabled,0),d.retention,coalesce(s.id,''),
  json_extract(s.header,'$.captured_at'),json_extract(s.header,'$.delivered_at'),coalesce(s.totals,'{}'),
- coalesce(c.unique_bytes,0),coalesce(c.verified-c.distinct_content,0),coalesce(c.verified,0),coalesce(j.id,'')
- FROM libraries l LEFT JOIN imports i ON i.library=l.id LEFT JOIN policies d ON d.library=l.id
+ coalesce(c.unique_bytes,0),coalesce(c.verified-c.distinct_content,0),coalesce(c.verified,0),coalesce(j.id,''),
+ coalesce(bkt.connection,''),coalesce(bkt.endpoint,''),coalesce(bkt.bucket,''),coalesce(bkt.prefix,'')
+ FROM libraries l LEFT JOIN s3_roots bkt ON bkt.library=l.id LEFT JOIN imports i ON i.library=l.id LEFT JOIN policies d ON d.library=l.id
  LEFT JOIN snapshots s ON s.seq=(SELECT max(seq) FROM snapshots WHERE library=l.id)
  LEFT JOIN coverage_stats c ON c.library=l.id
  LEFT JOIN server_jobs b ON b.library=l.id LEFT JOIN jobs j ON j.library=b.library`
@@ -71,10 +72,12 @@ func (s *Store) Overview(ctx context.Context, lib string, limit, offset int) ([]
 	items := []Overview{}
 	for rows.Next() {
 		var o Overview
+		var remote library.S3Root
 		var totals, exclusions string
 		var verified int64
 		if err = rows.Scan(&o.ID, &o.Name, &o.Kind, &o.Root.Path, &o.Root.FS, &o.Root.Relative, &o.Root.Inode, &exclusions,
-			&o.Imported, &o.Disabled, &o.Retention, &o.Snapshot, &o.LastScan, &o.Delivered, &totals, &o.UniqueBytes, &o.Duplicates, &verified, &o.Job); err != nil {
+			&o.Imported, &o.Disabled, &o.Retention, &o.Snapshot, &o.LastScan, &o.Delivered, &totals, &o.UniqueBytes, &o.Duplicates, &verified, &o.Job,
+			&remote.Connection, &remote.Endpoint, &remote.Bucket, &remote.Prefix); err != nil {
 			return nil, err
 		}
 		if err = json.Unmarshal([]byte(totals), &o.Summary); err != nil {
@@ -83,7 +86,10 @@ func (s *Store) Overview(ctx context.Context, lib string, limit, offset int) ([]
 		if err = json.Unmarshal([]byte(exclusions), &o.Exclusions); err != nil {
 			return nil, err
 		}
-		o.Unhashed = o.Files - verified
+		if o.Kind == "s3" {
+			o.S3 = &remote
+		}
+		o.Unhashed = o.Files - verified - o.Checksums
 		switch {
 		case o.Disabled:
 			o.Status = "disabled"

@@ -12,6 +12,7 @@ import (
 
 	"github.com/se0wtf/filescan/internal/catalog"
 	"github.com/se0wtf/filescan/internal/library"
+	"github.com/se0wtf/filescan/internal/objectstore"
 	"github.com/se0wtf/filescan/internal/scanner"
 )
 
@@ -137,7 +138,7 @@ func (s *Service) launch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	o := items[0]
-	if o.Imported || !slices.Contains(s.config.Roots, o.Root.Path) {
+	if o.Imported || o.S3 == nil && !slices.Contains(s.config.Roots, o.Root.Path) {
 		fail(w, 403, "not a configured server library")
 		return
 	}
@@ -149,21 +150,31 @@ func (s *Service) launch(w http.ResponseWriter, r *http.Request) {
 		fail(w, 409, "disabled library or unfinished scan")
 		return
 	}
-	root, err := library.Inspect(o.Root.Path)
-	o.Root.MountID = root.MountID
-	if err != nil || root != o.Root {
-		fail(w, 409, "root unavailable or changed")
-		return
+	roots := s.config.Roots
+	if o.S3 != nil {
+		c, ok := s.config.S3[o.S3.Connection]
+		if !ok || c.Endpoint != o.S3.Endpoint {
+			fail(w, 409, "S3 connection unavailable or changed")
+			return
+		}
+	} else {
+		roots = []string{o.Root.Path}
+		root, err := library.Inspect(o.Root.Path)
+		o.Root.MountID = root.MountID
+		if err != nil || root != o.Root {
+			fail(w, 409, "root unavailable or changed")
+			return
+		}
 	}
 	scope, err := (scanner.Scope{
 		Mode: in.Mode, Workers: max(0, workers), Rate: max(0, rate),
 		IncludeHidden: in.IncludeHidden, Exclude: s.config.Exclude,
-	}).Resolve(o.Kind)
+	}).ResolveServer(o.Kind)
 	if err != nil {
 		fail(w, 400, "invalid scan scope")
 		return
 	}
-	store, err := catalog.Open(s.config.Database, []string{o.Root.Path})
+	store, err := catalog.Open(s.config.Database, roots)
 	if err != nil {
 		fail(w, 409, "server catalog unavailable")
 		return
@@ -200,7 +211,13 @@ func (s *Service) launch(w http.ResponseWriter, r *http.Request) {
 func (s *Service) execute(ctx context.Context, store *catalog.Store, j *catalog.Job, active *run, confirmed bool) {
 	defer s.wg.Done()
 	defer active.cancel()
-	summary, err := scanner.Run(ctx, j.Library, j.Scope, j.Lookup, &active.progress, j.Stage)
+	var summary scanner.Summary
+	var err error
+	if root := j.Library.S3; root != nil {
+		summary, err = objectstore.Run(ctx, s.config.S3[root.Connection], j.Library, j.Scope, &active.progress, j.Stage)
+	} else {
+		summary, err = scanner.Run(ctx, j.Library, j.Scope, j.Lookup, &active.progress, j.Stage)
+	}
 	if err == nil {
 		var keep int
 		keep, err = s.keep(ctx)
@@ -226,6 +243,12 @@ func (s *Service) execute(ctx context.Context, store *catalog.Store, j *catalog.
 		active.Status = "cancelled"
 	case active.Status == "pausing" || ctx.Err() != nil:
 		active.Status = "paused"
+	case errors.Is(err, objectstore.ErrCredentials):
+		active.Status = "failed"
+		active.Warning = "S3 credentials unavailable"
+	case errors.Is(err, objectstore.ErrListing):
+		active.Status = "failed"
+		active.Warning = "Incomplete S3 listing for " + j.Library.S3.Bucket + "/" + j.Library.S3.Prefix
 	case errors.Is(err, catalog.ErrEmpty):
 		active.Status = "confirmation_required"
 		active.Warning = "Library appears empty. Confirm replacement or cancel."

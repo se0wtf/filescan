@@ -19,7 +19,7 @@ type reader interface {
 func libraries(ctx context.Context, db reader, version int) ([]library.Library, error) {
 	query := "SELECT id,name,kind,root,filesystem,relative,inode,exclusions FROM libraries"
 	if version >= 4 {
-		query += " WHERE id NOT IN (SELECT library FROM imports)"
+		query += " WHERE kind!='s3' AND id NOT IN (SELECT library FROM imports)"
 	}
 	rows, err := db.QueryContext(ctx, query)
 	if err != nil {
@@ -148,4 +148,38 @@ func (s *Store) Remove(ctx context.Context, lib string, confirmed bool) error {
 		return errors.New("unknown library or unfinished scan")
 	}
 	return nil
+}
+
+// RegisterS3 compares normalized slash-terminated prefixes while holding the
+// writer lock. Two connection aliases for one endpoint share a namespace.
+func (s *Store) RegisterS3(ctx context.Context, name string, root library.S3Root, exclude []string) (library.Library, error) {
+	if name == "" {
+		name = root.Bucket + "/" + root.Prefix
+	}
+	l := library.Library{ID: uuid.NewString(), Name: name, Kind: "s3", S3: &root, Exclusions: exclude}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return l, err
+	}
+	defer tx.Rollback()
+	var overlap bool
+	err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM s3_roots WHERE endpoint=?1 AND bucket=?2
+ AND (instr(prefix,?3)=1 OR instr(?3,prefix)=1))`, root.Endpoint, root.Bucket, root.Prefix).Scan(&overlap)
+	if err != nil {
+		return l, err
+	}
+	if overlap {
+		return l, ErrConflict
+	}
+	patterns, err := json.Marshal(exclude)
+	if err != nil {
+		return l, err
+	}
+	if _, err = tx.ExecContext(ctx, "INSERT INTO libraries VALUES(?,?,'s3','','','','0',?)", l.ID, l.Name, string(patterns)); err != nil {
+		return l, err
+	}
+	if _, err = tx.ExecContext(ctx, "INSERT INTO s3_roots VALUES(?,?,?,?,?)", l.ID, root.Connection, root.Endpoint, root.Bucket, root.Prefix); err != nil {
+		return l, err
+	}
+	return l, tx.Commit()
 }

@@ -70,3 +70,30 @@ func TestScanDirectory(t *testing.T) {
 		}
 	}
 }
+
+func TestS3EndpointScope(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	file := filepath.Join(dir, "config.toml")
+	load := func(endpoint string) (config.Config, error) {
+		data := `[s3.backup]
+endpoint = "` + endpoint + `"
+region = "us-east-1"
+access_key_env = "TEST_S3_ID"
+secret_key_env = "TEST_S3_SECRET"
+`
+		if err := os.WriteFile(file, []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+		return config.Load([]string{"--config", file})
+	}
+	for _, invalid := range []string{"http://example.org", "https://name@example.org", "https://example.org/bucket", "https://example.org?redirect=1", "https://example.org#fragment", "file:///tmp"} {
+		if _, err := load(invalid); err == nil {
+			t.Errorf("accepted %q", invalid)
+		}
+	}
+	c, err := load("https://BACKUP.example.org:443/")
+	if err != nil || c.S3["backup"].Endpoint != "https://backup.example.org" {
+		t.Fatal("expected canonical endpoint without credentials")
+	}
+}

@@ -57,7 +57,7 @@ Use relative paths without a leading or trailing slash or dot segments. When `pa
 4. Open `GET /snapshots/{id}/entry?path=docs/toto.txt` for recorded file metadata and evidence. Use `GET /libraries/{id}/history?path=docs/toto.txt` for observations, changes and recorded moves in either direction. A move links the other path via `from` or `to`.
 5. Check `GET /scans/{id}/errors` for recorded per-entry issues, including inaccessible subtrees.
 
-Dashboard totals are per library. `bytes` counts all indexed paths. `unique_verified_bytes` counts each verified BLAKE3 and size pair once. `duplicates` counts extra verified paths, including aliases. `unhashed` counts paths without current verification. These counts cannot establish independent physical copies. Use the [comparison API](comparison-api.md) for coverage.
+Dashboard totals are per library. `bytes` counts all indexed paths. `unique_verified_bytes` counts each verified BLAKE3 and size pair once. `duplicates` counts extra verified paths, including aliases. `unhashed` counts paths without a current digest. S3 paths with only a reliable MD5 appear under `checksum_only`. These counts cannot establish independent physical copies. Use the [comparison API](comparison-api.md) for coverage.
 
 ## Manage NAS scans
 
@@ -73,7 +73,7 @@ curl -fsS "$api/scans" -H 'Content-Type: application/json' \
 curl -fsSN "$api/scans/SCAN_ID/events"
 ```
 
-Registration accepts an exact configured root, optional name, type (`local`, `external` or `network`), library exclusion patterns in `exclude` and `library_id` to confirm a remount. A browser cannot scan an imported library. Laptop scans stay local until the completed inventory is uploaded.
+For a bucket or prefix, follow the [S3 guide](s3.md). Filesystem registration accepts an exact configured root, optional name, type (`local`, `external` or `network`), library exclusion patterns in `exclude` and `library_id` to confirm a remount. A browser cannot scan an imported library. Laptop scans stay local until the completed inventory is uploaded.
 
 `POST /scans` accepts `library_id`, optional `mode`, `include_hidden`, `workers` and `bytes_per_second`. Local and external scans default to incremental, network scans to quick. The response is HTTP 202. Read `GET /scans/{id}` for status or subscribe to `/events` for a `progress` event each second with files, bytes read and errors. Close the stream on a terminal or paused state. The server keeps live status for the latest attempt per library. Use snapshots for completed history after a restart.
 

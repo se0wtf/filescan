@@ -1,3 +1,4 @@
 **
 !bin/filescan
+!bin/s3-audit
 !tests/docker/**
