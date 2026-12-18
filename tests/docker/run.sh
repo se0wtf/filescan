@@ -29,6 +29,10 @@ client_ids=$(docker compose exec -T server cat /state/filescan.db.token |
     head -1 /tmp/batch
   ' | sed -n 's/.*"scan_id":"\([^"]*\)".*/\1/p')
 printf '%s\n' "$client_ids" | docker compose exec -T server sh /tests/compare.sh
+# Reach the isolated Linux bridge without publishing a host port.
+ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$(docker compose ps -q server)")
+test -n "$ip"
+(cd ../../web && FILESCAN_SMOKE_URL="http://$ip:8080" npx playwright test docker.spec.ts --project desktop --output=test-results/docker)
 docker compose exec -T server sh -ec '
   grep -q " /fixtures/nas ro," /proc/self/mountinfo
   test ! -e /fixtures/a/docs/toto.txt

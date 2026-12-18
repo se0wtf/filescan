@@ -1,6 +1,6 @@
 # FileScan
 
-FileScan helps locate files on disconnected drives and verify migrations to a NAS. **M7 adds metadata-only S3-compatible libraries.** Browse retained snapshots, search history and control NAS scans through the HTTP API. The CLI scans drives locally and uploads completed inventories. The server stores differential snapshots in SQLite and compares groups of libraries. The embedded UI currently handles status and retention. The explorer and search screens are planned for M8.
+FileScan helps locate files on disconnected drives and verify migrations to a NAS. **M8 adds a [web app](docs/web.md) for browsing snapshots, searching history and managing scans.** The CLI scans drives locally and uploads completed inventories. The server indexes configured folders and S3-compatible storage, stores differential snapshots in SQLite and compares groups of libraries. Comparison reports are available through the HTTP API, with browser reports planned for M9.
 
 ## Download a Linux build
 
@@ -30,9 +30,9 @@ make setup build
 ./bin/filescan serve
 ```
 
-Open [the server overview](http://127.0.0.1:8080). The binary includes the React frontend and SQLite. Node is only required to build or test. Stop with Ctrl+C. Run `make arm64` to cross-compile the ARM64 executable.
+Open [the dashboard](http://127.0.0.1:8080). The binary includes the React frontend and SQLite. Node is only required to build or test. Stop with Ctrl+C. Run `make arm64` to cross-compile the ARM64 executable.
 
-The default listener is loopback. The web interface has no login. Anyone with access can change unlocked preferences. Only expose it on a trusted private network. The upload API requires an ingest token.
+The default listener is loopback. The web interface has no login. Anyone with access can start server scans, view paths, manage history and change unlocked preferences. Only expose it on a trusted private network. The upload API requires an ingest token.
 
 ## Scan a filesystem
 
@@ -118,13 +118,13 @@ FILESCAN_INGEST_TOKEN="$(< /private/path/ingest.token)" filescan connect https:/
 
 Every request uses the ingest credential as a Bearer token. Initialize with `POST /api/v1/uploads` and JSON fields `scan_id`, `size` in bytes and `sha256` for the inventory. Read `offset` from the response or `GET /api/v1/uploads/{id}`. Send binary chunks up to 1 MiB with `PATCH /api/v1/uploads/{id}` and the matching `Upload-Offset` header. Finish with `POST /api/v1/uploads/{id}/complete`. A successful receipt includes `accepted_at`. An identical retry returns the saved receipt. A different digest for a committed ID returns HTTP 409.
 
-The server checks the digest and validates the inventory before publishing the snapshot and receipt together. It orders history by capture time and records delivery time separately. Imported paths describe the scanning machine and are never opened on the NAS. The API supports the planned browser import in M8.
+The server checks the digest and validates the inventory before publishing the snapshot and receipt together. It orders history by capture time and records delivery time separately. Imported paths describe the scanning machine and are never opened on the NAS. The [web app](docs/web.md#add-a-library-and-run-a-scan) uses the same upload protocol.
 
 ## Index an S3-compatible backup
 
 Configure a named connection on the NAS, register a bucket or prefix, and start a manual metadata scan. FileScan lists current objects and reads selected headers without downloading content. A reliable MD5 plus size gives checksum evidence. Only matching BLAKE3 digests count toward verified coverage.
 
-See [S3 configuration and scanning](docs/s3.md) for credential handling, request costs, rclone metadata and provider limitations. Back up existing catalogs before the first M7 startup.
+See [S3 configuration and scanning](docs/s3.md) for credential handling, request costs, rclone metadata and provider limitations. Back up existing catalogs before upgrading. M8 keeps the M7 catalog schema and inventory format.
 
 ## Find a file on a disconnected drive
 
@@ -145,7 +145,7 @@ See the [comparison API guide](docs/comparison-api.md) for a two-drive NAS examp
 
 ## Settings
 
-Explicit CLI flags take precedence over environment variables, TOML, stored web preferences and defaults. Startup paths and the listener are configured outside the browser. Snapshot retention is editable from the overview unless a higher-priority setting locks it. The global preference applies at the next scan to libraries without an individual override.
+Explicit CLI flags take precedence over environment variables, TOML, stored web preferences and defaults. Startup paths and the listener are configured outside the browser. Snapshot retention is editable in **Settings** unless a higher-priority setting locks it. The global preference applies at the next scan to libraries without an individual override.
 
 | Flag | Environment | TOML | Default |
 |---|---|---|---|
@@ -191,12 +191,12 @@ make benchmark
 
 - `make lint` checks Go formatting, vet, frontend formatting and TypeScript.
 - `make test` runs Go race tests, packaged CLI installation, scan, recovery, offline delivery, HTTP fault, comparison, exploration and S3 request tests, and React component tests. Run as a non-root user for permission tests. Install `strace` to include the scanner syscall check.
-- `make e2e` launches the actual binary on an ephemeral loopback port with an empty executable search path. Playwright checks desktop and mobile layouts, console errors, accessibility, theme switching and persistence.
-- `make docker-test` generates three fixture trees in temporary Docker volumes, validates independent SHA-256 expectations, detects a deliberate control mutation, audits S3 requests against a disposable service and verifies scans on read-only mounts, remount confirmation, authenticated catch-up, disconnected browsing and search, NAS comparison, service startup, backup, restore and restart. The test image runs as a non-root user on an internal network without host source mounts.
+- `make e2e` launches the actual binary on an ephemeral loopback port with an empty executable search path. Playwright checks desktop and phone layouts, accessibility, themes, retention, scan controls, resumable import, browsing and historical search.
+- `make docker-test` generates three fixture trees in temporary Docker volumes, validates independent SHA-256 expectations, detects a deliberate control mutation, audits S3 requests against a disposable service and verifies scans on read-only mounts, remount confirmation, authenticated catch-up, disconnected browsing and search, NAS comparison, service startup, backup, restore and restart. The test image runs as a non-root user on an internal network without host source mounts. Playwright on the Linux host reaches the server through its private Docker bridge address to scan the NAS and follow copies on disconnected drives.
 - `make benchmark` runs the [10M-entry SQLite baseline](docs/benchmark-m1.md). Run separately from quick checks.
 - For a Linux ARM64 smoke test under user-mode emulation run `python3 tests/install.py "$(command -v qemu-aarch64-static)" ./bin/filescan-arm64` after installing the emulator.
 
-See the [M1 report](docs/m1-verification.md), [M2 report](docs/m2-verification.md), [M3 report](docs/m3-verification.md), [M4 report](docs/m4-verification.md), [M5 report](docs/m5-verification.md), [M6 report](docs/m6-verification.md) and [M7 report](docs/m7-verification.md) for results and limitations.
+See the [M1 report](docs/m1-verification.md), [M2 report](docs/m2-verification.md), [M3 report](docs/m3-verification.md), [M4 report](docs/m4-verification.md), [M5 report](docs/m5-verification.md), [M6 report](docs/m6-verification.md), [M7 report](docs/m7-verification.md) and [M8 report](docs/m8-verification.md) for results and limitations.
 
 ## Approved V1 plan
 

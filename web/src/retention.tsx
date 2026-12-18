@@ -23,7 +23,8 @@ export function Retention({
       </h2>
       <p>
         Choose how many recent snapshots to keep per library. Pinned snapshots
-        are always kept.
+        are always kept. Lowering the limit may immediately remove older
+        snapshots.
       </p>
       <form
         onChange={() => setMessage("")}

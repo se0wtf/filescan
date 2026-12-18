@@ -62,9 +62,11 @@ Owner approval recorded on 2026-12-17 for the [proposal](proposal.md), [design](
 
 ## 8. Web application
 
-- [ ] 8.1 Build the responsive shell, themes, dashboard, activity, settings and scan controls. Test keyboard operation and overrides in A8.
-- [ ] 8.2 Implement library creation, token-protected import, lifecycle controls and snapshot explorer. Verify A1 and A8 with real containers and disconnected sources.
-- [ ] 8.3 Add global search, details and identical copies. Verify historical discovery in A8 and document browsing workflows.
+[Verification report](../../../docs/m8-verification.md) · [Web guide](../../../docs/web.md)
+
+- [x] 8.1 Build the responsive shell, themes, dashboard, activity, settings and scan controls. Test keyboard operation and overrides in A8.
+- [x] 8.2 Implement library creation, token-protected import, lifecycle controls and snapshot explorer. Verify A1 and A8 with real containers and disconnected sources.
+- [x] 8.3 Add global search, details and identical copies. Verify historical discovery in A8 and document browsing workflows.
 
 ## 9. Missing-file workflow
 
