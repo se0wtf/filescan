@@ -32,6 +32,14 @@ type Job struct {
 }
 
 func (s *Store) Start(ctx context.Context, l library.Library, scope scanner.Scope, directory string, offline bool) (*Job, error) {
+	return s.start(ctx, l, scope, directory, offline, false)
+}
+
+func (s *Store) StartServer(ctx context.Context, l library.Library, scope scanner.Scope) (*Job, error) {
+	return s.start(ctx, l, scope, "", false, true)
+}
+
+func (s *Store) start(ctx context.Context, l library.Library, scope scanner.Scope, directory string, offline, server bool) (*Job, error) {
 	if err := s.claim(l.ID); err != nil {
 		return nil, err
 	}
@@ -53,7 +61,12 @@ func (s *Store) Start(ctx context.Context, l library.Library, scope scanner.Scop
 	if n, err := result.RowsAffected(); err != nil || n != 1 {
 		return nil, errors.New("library disabled or removed")
 	}
-	if _, err = tx.ExecContext(ctx, "INSERT INTO destinations VALUES(?,?,?)", l.ID, directory, offline); err != nil {
+	if server {
+		_, err = tx.ExecContext(ctx, "INSERT INTO server_jobs VALUES(?)", l.ID)
+	} else {
+		_, err = tx.ExecContext(ctx, "INSERT INTO destinations VALUES(?,?,?)", l.ID, directory, offline)
+	}
+	if err != nil {
 		return nil, err
 	}
 	return &Job{Header: h, store: s, attempt: 1, Directory: directory, Offline: offline}, tx.Commit()

@@ -43,6 +43,9 @@ func (s *Store) Import(ctx context.Context, file string, d Delivery, keep int) (
 		if err = prune(ctx, tx, m.Library.ID, keep); err != nil {
 			return err
 		}
+		if err = refreshStats(ctx, tx, m.Library.ID); err != nil {
+			return err
+		}
 		if _, err = tx.ExecContext(ctx, "INSERT INTO receipts VALUES(?,?,?,?)", d.ID, d.Digest, d.Size, d.Accepted); err != nil {
 			return err
 		}

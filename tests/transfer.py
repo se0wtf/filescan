@@ -10,6 +10,8 @@ import subprocess
 import sys
 import tempfile
 from urllib.parse import urlsplit
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
 from install import serve
 
 
@@ -116,6 +118,9 @@ def exercise(home, command):
         assert not run("history", first["library"]["id"], extra=host)
         (root / "file").write_bytes(os.urandom(256))
         latest, changed, third = run("scan", root, "--offline")
+        api = url + "/api/v1/"
+        with urlopen(api + "overview", timeout=10) as response:
+            assert json.load(response)["items"] == []
         assert run("upload", third["inventory"])[0]["type"] == "accepted"
         run("pin", latest["scan_id"], extra=host)
         assert run("upload", other)[0]["type"] == "accepted"
@@ -125,6 +130,24 @@ def exercise(home, command):
         assert [h["scan_id"] for h in history] == [
             latest["scan_id"], second["scan_id"], first["scan_id"]]
         assert history[0]["pinned"] and history[0]["captured_at"] == latest["captured_at"]
+        with urlopen(api + "overview", timeout=10) as response:
+            summary, = json.load(response)["items"]
+            assert summary["imported"] and "scan_id" not in summary
+            assert summary["last_scan"] == latest["captured_at"]
+            assert summary["delivered_at"] == history[0]["delivered_at"]
+        with urlopen(api + "search?presence=history&hash=" + entry["file"]["blake3"], timeout=10) as response:
+            old, = json.load(response)["items"]
+            assert old["snapshot_id"] == second["scan_id"] and not old["current"]
+        # An imported path must never become an instruction to scan on this host.
+        request = Request(api + "scans", json.dumps({"library_id": summary["id"]}).encode(),
+                          {"Content-Type": "application/json"})
+        try:
+            urlopen(request, timeout=10)
+        except HTTPError as error:
+            assert error.code == 403
+            error.close()
+        else:
+            raise AssertionError("server accepted scan of an imported library")
         run("unpin", latest["scan_id"], extra=host)
         for h in history:
             assert h["delivered_at"] >= h["completed_at"]

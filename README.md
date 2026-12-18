@@ -1,6 +1,6 @@
 # FileScan
 
-FileScan helps locate files on disconnected drives and verify migrations to a NAS. **M5 adds the comparison API.** Check one or more source inventories against combined targets, even when the drives are disconnected. The CLI scans drives locally and uploads completed inventories. The server stores differential snapshot history in SQLite. The embedded web interface currently handles status and retention. Search, S3 indexing and the comparison screens are later milestones.
+FileScan helps locate files on disconnected drives and verify migrations to a NAS. **M6 adds historical search, snapshot browsing and manual NAS scan controls through the HTTP API.** The CLI scans drives locally and uploads completed inventories. The server stores differential snapshots in SQLite and compares groups of libraries. The embedded UI currently handles status and retention. The explorer and search screens are planned for M8.
 
 ## Download a Linux build
 
@@ -19,7 +19,7 @@ tar -xzf filescan-linux-amd64.tar.gz
 ./filescan serve
 ```
 
-The executable includes the web UI. The workflow runs on pushes, pull requests and manual dispatches. It uploads both builds after `make check arm64` and the ARM64 installation, scanner, transfer and comparison tests pass.
+The executable includes the web UI. The workflow runs on pushes, pull requests and manual dispatches. It uploads both builds after `make check arm64` and the ARM64 installation, scanner, transfer, comparison and exploration tests pass.
 
 ## Build locally
 
@@ -120,6 +120,17 @@ Every request uses the ingest credential as a Bearer token. Initialize with `POS
 
 The server checks the digest and validates the inventory before publishing the snapshot and receipt together. It orders history by capture time and records delivery time separately. Imported paths describe the scanning machine and are never opened on the NAS. The API supports the planned browser import in M8.
 
+## Find a file on a disconnected drive
+
+Search the latest inventories, then include retained history if the file no longer appears.
+
+```sh
+curl -fsS 'http://127.0.0.1:8080/api/v1/search?q=toto.txt'
+curl -fsS 'http://127.0.0.1:8080/api/v1/search?q=toto.txt&presence=history'
+```
+
+Use the [exploration API guide](docs/exploration-api.md) to follow a match to its copies, browse a folder, filter by hash or date and manage a server scan. Back up existing catalogs before the first M6 startup, which builds indexes from retained metadata.
+
 ## Compare snapshots
 
 Start a temporary comparison with `POST /api/v1/comparisons`. The default view lists confirmed missing files alongside unresolved missing paths, with separate totals. Content mode counts each distinct verified content once. Copy and exact modes check independent copies and relative paths. Reversal uses the same fixed observations.
@@ -173,13 +184,13 @@ make benchmark
 ```
 
 - `make lint` checks Go formatting, vet, frontend formatting and TypeScript.
-- `make test` runs Go race tests, packaged CLI installation, scan, recovery, offline delivery, HTTP fault and comparison tests, and React component tests. Run as a non-root user for permission tests. Install `strace` to include the scanner syscall check.
+- `make test` runs Go race tests, packaged CLI installation, scan, recovery, offline delivery, HTTP fault, comparison and exploration tests, and React component tests. Run as a non-root user for permission tests. Install `strace` to include the scanner syscall check.
 - `make e2e` launches the actual binary on an ephemeral loopback port with an empty executable search path. Playwright checks desktop and mobile layouts, console errors, accessibility, theme switching and persistence.
-- `make docker-test` generates three fixture trees in temporary Docker volumes, validates independent SHA-256 expectations, detects a deliberate control mutation and verifies scans on read-only mounts, remount confirmation, authenticated catch-up, NAS comparison, service startup, backup, restore and restart. The test image runs as a non-root user on an internal network without host source mounts.
+- `make docker-test` generates three fixture trees in temporary Docker volumes, validates independent SHA-256 expectations, detects a deliberate control mutation and verifies scans on read-only mounts, remount confirmation, authenticated catch-up, disconnected browsing and search, NAS comparison, service startup, backup, restore and restart. The test image runs as a non-root user on an internal network without host source mounts.
 - `make benchmark` runs the [10M-entry SQLite baseline](docs/benchmark-m1.md). Run separately from quick checks.
 - For a Linux ARM64 smoke test under user-mode emulation run `python3 tests/install.py "$(command -v qemu-aarch64-static)" ./bin/filescan-arm64` after installing the emulator.
 
-See the [M1 report](docs/m1-verification.md), [M2 report](docs/m2-verification.md), [M3 report](docs/m3-verification.md), [M4 report](docs/m4-verification.md) and [M5 report](docs/m5-verification.md) for results and limitations.
+See the [M1 report](docs/m1-verification.md), [M2 report](docs/m2-verification.md), [M3 report](docs/m3-verification.md), [M4 report](docs/m4-verification.md), [M5 report](docs/m5-verification.md) and [M6 report](docs/m6-verification.md) for results and limitations.
 
 ## Approved V1 plan
 
