@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"maps"
 	"mime"
 	"net/http"
 	"slices"
@@ -45,7 +46,7 @@ func (s *Service) overview(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	sendPage(w, p, items, map[string]any{"roots": s.config.Roots})
+	sendPage(w, p, items, map[string]any{"roots": s.config.Roots, "s3_connections": slices.Sorted(maps.Keys(s.config.S3))})
 }
 
 func (s *Service) snapshots(w http.ResponseWriter, r *http.Request) {
@@ -64,13 +65,39 @@ func (s *Service) snapshots(w http.ResponseWriter, r *http.Request) {
 
 func (s *Service) register(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Root    string   `json:"root"`
-		Name    string   `json:"name"`
-		Kind    string   `json:"type"`
-		ID      string   `json:"library_id"`
-		Exclude []string `json:"exclude"`
+		Connection string   `json:"connection"`
+		Bucket     string   `json:"bucket"`
+		Prefix     string   `json:"prefix"`
+		Root       string   `json:"root"`
+		Name       string   `json:"name"`
+		Kind       string   `json:"type"`
+		ID         string   `json:"library_id"`
+		Exclude    []string `json:"exclude"`
 	}
 	if !decode(w, r, &in) {
+		return
+	}
+	if in.Kind == "s3" {
+		c, ok := s.config.S3[in.Connection]
+		if !ok {
+			fail(w, 403, "choose a configured S3 connection")
+			return
+		}
+		root := library.S3Root{Connection: in.Connection, Endpoint: c.Endpoint, Bucket: in.Bucket, Prefix: in.Prefix}
+		if in.Root != "" || in.ID != "" || root.Normalize() != nil || library.ValidatePatterns(in.Exclude) != nil {
+			fail(w, 400, "invalid S3 library")
+			return
+		}
+		l, err := s.store.RegisterS3(r.Context(), in.Name, root, in.Exclude)
+		if err != nil {
+			fail(w, 409, "S3 library overlaps an existing root")
+			return
+		}
+		reply(w, 201, l)
+		return
+	}
+	if in.Connection != "" || in.Bucket != "" || in.Prefix != "" {
+		fail(w, 400, "expected S3 storage")
 		return
 	}
 	if !slices.Contains(s.config.Roots, in.Root) {

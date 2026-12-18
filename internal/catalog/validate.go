@@ -103,7 +103,7 @@ func readInventory(ctx context.Context, file string, fn consume) error {
 	l := m.Library
 	scope, e := m.Scope.Resolve(l.Kind)
 	if err != nil || e != nil || scope.Mode != m.Mode || m.Workers < 1 || m.Type != "scope" || !validID(m.ID) || !validID(l.ID) || l.Name == "" ||
-		m.Delivered != nil || l.Root.FS == "" || !filepath.IsAbs(l.Root.Path) || filepath.Clean(l.Root.Path) != l.Root.Path || !filepath.IsAbs(l.Root.Relative) ||
+		l.S3 != nil || m.Delivered != nil || l.Root.FS == "" || !filepath.IsAbs(l.Root.Path) || filepath.Clean(l.Root.Path) != l.Root.Path || !filepath.IsAbs(l.Root.Relative) ||
 		m.Captured.IsZero() || m.Finished.Before(m.Captured) || m.Summary.Files < 0 || m.Summary.Errors < 0 || m.Summary.Excluded < 0 ||
 		(m.Summary.Files == 0 && m.Summary.Errors > 0) || library.ValidatePatterns(l.Exclusions) != nil {
 		return ErrInventory
@@ -127,7 +127,7 @@ func (m manifest) validate(key []byte, data string, proof sql.NullString, fresh 
 	switch r.Type {
 	case "entry":
 		f := r.File
-		if f == nil || f.Name != path.Base(r.Path) || f.Extension != path.Ext(r.Path) || f.Verification != (scanner.Verification{}) ||
+		if f == nil || f.Object != nil || f.Name != path.Base(r.Path) || f.Extension != path.Ext(r.Path) || f.Verification != (scanner.Verification{}) ||
 			r.Error != "" || r.Retryable || r.Scope != "" || r.Reason != "" || f.Size > 1<<63-1 || seen.Bytes+f.Size < seen.Bytes {
 			return false
 		}

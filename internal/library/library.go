@@ -7,6 +7,7 @@ import (
 )
 
 type Library struct {
+	S3         *S3Root  `json:"s3,omitempty"`
 	ID         string   `json:"id"`
 	Name       string   `json:"name"`
 	Kind       string   `json:"type"`

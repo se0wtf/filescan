@@ -31,7 +31,10 @@ var transferSchema string
 //go:embed migrations/005.sql
 var explorationSchema string
 
-var migrations = []string{initialSchema, librarySchema, snapshotSchema, transferSchema, explorationSchema}
+//go:embed migrations/006.sql
+var objectSchema string
+
+var migrations = []string{initialSchema, librarySchema, snapshotSchema, transferSchema, explorationSchema, objectSchema}
 
 type Store struct {
 	db      *sql.DB
@@ -93,7 +96,18 @@ func Open(path string, roots []string) (*Store, error) {
 func (s *Store) init() error {
 	// Read the version under the same immediate transaction as the DDL.
 	// Two CLI processes can open a fresh or outdated catalog together.
-	tx, err := s.db.Begin()
+	// Migration 6 widens the libraries CHECK constraint. Keep referencing
+	// rows intact during the table swap, then validate them before commit.
+	ctx := context.Background()
+	conn, err := s.db.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	if _, err = conn.ExecContext(ctx, "PRAGMA foreign_keys=OFF"); err != nil {
+		return err
+	}
+	tx, err := conn.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
@@ -123,6 +137,13 @@ func (s *Store) init() error {
 		}
 	}
 	if version < len(migrations) {
+		var invalid bool
+		if err = tx.QueryRow("SELECT EXISTS(SELECT 1 FROM pragma_foreign_key_check)").Scan(&invalid); err != nil {
+			return err
+		}
+		if invalid {
+			return errors.New("catalog migration violated a foreign key")
+		}
 		if err = checkSchema(tx); err != nil {
 			return err
 		}
@@ -130,8 +151,11 @@ func (s *Store) init() error {
 	if err = tx.Commit(); err != nil {
 		return err
 	}
+	if _, err = conn.ExecContext(ctx, "PRAGMA foreign_keys=ON"); err != nil {
+		return err
+	}
 	var mode string
-	if err = s.db.QueryRow("PRAGMA journal_mode=WAL").Scan(&mode); err != nil {
+	if err = conn.QueryRowContext(ctx, "PRAGMA journal_mode=WAL").Scan(&mode); err != nil {
 		return err
 	}
 	if mode != "wal" {
@@ -146,10 +170,14 @@ func checkSchema(db interface{ QueryRow(string, ...any) *sql.Row }) error {
 	if err != nil || id != 1179861838 || version < 1 || version > len(migrations) {
 		return errors.New("invalid or unsupported FileScan schema")
 	}
-	for _, migration := range migrations[:version] {
+	for i, migration := range migrations[:version] {
+		// Migration 6 replaces the libraries table created by migration 2.
+		if i == 1 && version >= 6 {
+			continue
+		}
 		for _, stmt := range strings.Split(migration, ";") {
 			ddl := strings.TrimSpace(stmt)
-			if !strings.HasPrefix(ddl, "CREATE ") {
+			if !strings.HasPrefix(ddl, "CREATE ") || strings.HasPrefix(ddl, "CREATE TEMP ") {
 				continue
 			}
 			var n int

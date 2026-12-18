@@ -58,13 +58,15 @@ func (s *Store) resume(ctx context.Context, id string, workers int, rate int64, 
 	if err = s.claim(j.Library.ID); err != nil {
 		return nil, err
 	}
-	r, err := library.Inspect(j.Library.Root.Path)
-	if err != nil {
-		return nil, err
-	}
-	j.Library.Root.MountID = r.MountID
-	if r != j.Library.Root {
-		return nil, errors.New("source identity changed since checkpoint")
+	if j.Library.S3 == nil {
+		r, err := library.Inspect(j.Library.Root.Path)
+		if err != nil {
+			return nil, err
+		}
+		j.Library.Root.MountID = r.MountID
+		if r != j.Library.Root {
+			return nil, errors.New("source identity changed since checkpoint")
+		}
 	}
 	if workers != -1 {
 		j.Workers = workers
@@ -72,7 +74,7 @@ func (s *Store) resume(ctx context.Context, id string, workers int, rate int64, 
 	if rate != -1 {
 		j.Rate = rate
 	}
-	j.Scope, err = j.Scope.Resolve(j.Library.Kind)
+	j.Scope, err = j.Scope.ResolveServer(j.Library.Kind)
 	if err != nil {
 		return nil, err
 	}

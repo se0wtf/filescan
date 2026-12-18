@@ -35,6 +35,7 @@ test: build
 	python3 -B tests/delivery.py
 	python3 -B tests/comparison.py
 	python3 -B tests/exploration.py
+	python3 -B tests/s3.py
 	python3 tests/history_storage.py
 	npm --prefix web test
 
@@ -49,6 +50,7 @@ e2e: build
 	npm --prefix web run e2e
 
 docker-test: build
+	CGO_ENABLED=0 go test -c -trimpath -o bin/s3-audit ./internal/objectstore
 	sh tests/docker/run.sh
 
 benchmark:

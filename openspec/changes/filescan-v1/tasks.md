@@ -55,8 +55,10 @@ Owner approval recorded on 2026-12-17 for the [proposal](proposal.md), [design](
 
 ## 7. S3-compatible storage
 
-- [ ] 7.1 Implement named connections, prefix validation and paginated listing. Test A6 with generated objects and isolated credentials. Document provider limitations.
-- [ ] 7.2 Add selective metadata requests, provenance and retry handling. Enforce the A6 request audit, including multipart uploads and failures.
+[Verification report](../../../docs/m7-verification.md) · [S3 guide](../../../docs/s3.md)
+
+- [x] 7.1 Implement named connections, prefix validation and paginated listing. Test A6 with generated objects and isolated credentials. Document provider limitations.
+- [x] 7.2 Add selective metadata requests, provenance and retry handling. Enforce the A6 request audit, including multipart uploads and failures.
 
 ## 8. Web application
 

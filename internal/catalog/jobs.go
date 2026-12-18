@@ -161,7 +161,7 @@ func (j *Job) Flush() error {
 		var fresh bool
 		if r.File != nil {
 			f := *r.File
-			if f.Verified != nil {
+			if f.Verified != nil || f.Object != nil && f.MD5 != "" {
 				b, e := json.Marshal(f.Evidence)
 				if e != nil {
 					return e
