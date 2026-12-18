@@ -28,7 +28,10 @@ var snapshotSchema string
 //go:embed migrations/004.sql
 var transferSchema string
 
-var migrations = []string{initialSchema, librarySchema, snapshotSchema, transferSchema}
+//go:embed migrations/005.sql
+var explorationSchema string
+
+var migrations = []string{initialSchema, librarySchema, snapshotSchema, transferSchema, explorationSchema}
 
 type Store struct {
 	db      *sql.DB
@@ -108,6 +111,14 @@ func (s *Store) init() error {
 
 	for _, migration := range migrations[version:] {
 		if _, err = tx.Exec(migration); err != nil {
+			return err
+		}
+	}
+	if version < 5 {
+		if err = indexVersions(context.Background(), tx, "", 0); err != nil {
+			return err
+		}
+		if err = refreshStats(context.Background(), tx, ""); err != nil {
 			return err
 		}
 	}

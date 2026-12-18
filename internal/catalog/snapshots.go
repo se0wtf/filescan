@@ -11,6 +11,13 @@ import (
 	"github.com/se0wtf/filescan/internal/scanner"
 )
 
+var ErrEmpty = errors.New("empty replacement needs confirmation")
+
+// PublishServer commits directly without creating a portable CLI inventory.
+func (j *Job) PublishServer(ctx context.Context, summary scanner.Summary, keep int, confirmed bool) error {
+	return j.publish(ctx, summary, keep, confirmed, time.Now().UTC(), "", Delivery{})
+}
+
 // Metadata and verification intervals are independent. An unchanged full
 // verification advances the evidence without copying the entry. Quick views
 // never join historical proofs into their current observations.
@@ -30,11 +37,16 @@ func (j *Job) publish(ctx context.Context, summary scanner.Summary, keep int, co
 	if err = prune(ctx, tx, lib, keep); err != nil {
 		return err
 	}
+	if err = refreshStats(ctx, tx, lib); err != nil {
+		return err
+	}
 	if err = j.Library.Root.Check(); err != nil {
 		return err
 	}
-	if err = queue(ctx, tx, tmp, d, j.Captured); err != nil {
-		return err
+	if tmp != "" {
+		if err = queue(ctx, tx, tmp, d, j.Captured); err != nil {
+			return err
+		}
 	}
 	return tx.Commit()
 }
@@ -83,15 +95,9 @@ func streamView(ctx context.Context, tx reader, seq int64, h Snapshot, emit func
 		if err = rows.Scan(&record, &proof, &start, &first); err != nil {
 			return err
 		}
-		var r scanner.Record
-		if err = json.Unmarshal([]byte(record), &r); err != nil {
+		r, err := decodeRecord(record, proof, start, seq)
+		if err != nil {
 			return err
-		}
-		if proof.Valid && r.File != nil {
-			if err = json.Unmarshal([]byte(proof.String), &r.File.Verification); err != nil {
-				return err
-			}
-			r.File.Reused = r.File.Reused || start.Int64 != seq
 		}
 		if err = emit(r, first); err != nil {
 			return err
@@ -146,7 +152,7 @@ func (j *Job) apply(ctx context.Context, tx *sql.Tx, summary scanner.Summary, co
 			return err
 		}
 		if populated && !confirmed {
-			return fmt.Errorf("empty replacement needs confirmation: filescan resume %s --yes or filescan cancel %s", j.ID, j.ID)
+			return fmt.Errorf("%w: filescan resume %s --yes or filescan cancel %s", ErrEmpty, j.ID, j.ID)
 		}
 	}
 	totals, err := json.Marshal(summary)
@@ -187,8 +193,26 @@ func (j *Job) apply(ctx context.Context, tx *sql.Tx, summary scanner.Summary, co
 			return err
 		}
 	}
+	if err = indexVersions(ctx, tx, lib, seq); err != nil {
+		return err
+	}
 	if _, err = tx.ExecContext(ctx, "DELETE FROM jobs WHERE id=?", j.ID); err != nil {
 		return err
 	}
 	return nil
+}
+
+func decodeRecord(record string, proof sql.NullString, start sql.NullInt64, seq int64) (scanner.Record, error) {
+	var err error
+	var r scanner.Record
+	if err = json.Unmarshal([]byte(record), &r); err != nil {
+		return r, err
+	}
+	if proof.Valid && r.File != nil {
+		if err = json.Unmarshal([]byte(proof.String), &r.File.Verification); err != nil {
+			return r, err
+		}
+		r.File.Reused = r.File.Reused || start.Int64 != seq
+	}
+	return r, nil
 }

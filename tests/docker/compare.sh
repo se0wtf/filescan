@@ -5,6 +5,12 @@ read -r a
 read -r b
 test -n "$a" && test -n "$b"
 export XDG_DATA_HOME=/tmp/data
+base=http://127.0.0.1:8080/api/v1
+wget -qO /tmp/drive "$base/snapshots/$a/entries?directory=docs"
+grep -q '"path":"docs/toto.txt"' /tmp/drive
+wget -qO /tmp/search "$base/search?q=toto"
+grep -q '"path":"docs/toto.txt"' /tmp/search
+echo "Verified M6 browsing and search after disconnecting both drives"
 filescan scan /fixtures/nas --database /state/filescan.db --quiet >/tmp/nas
 nas=$(sed -n 's/.*"scan_id":"\([^"]*\)".*/\1/p' /tmp/nas)
 test -n "$nas"

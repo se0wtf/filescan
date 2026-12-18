@@ -28,9 +28,27 @@ func (s *Store) claim(id string) error {
 }
 
 func (s *Store) Resume(ctx context.Context, id string, workers int, rate int64) (*Job, error) {
+	return s.resume(ctx, id, workers, rate, false)
+}
+
+func (s *Store) ResumeServer(ctx context.Context, id string, workers int, rate int64) (*Job, error) {
+	return s.resume(ctx, id, workers, rate, true)
+}
+
+func (s *Store) ServerCheckpoint(ctx context.Context, id string) (Header, error) {
+	var raw string
+	var h Header
+	err := s.db.QueryRowContext(ctx, "SELECT header FROM jobs JOIN server_jobs USING(library) WHERE id=?", id).Scan(&raw)
+	if err == nil {
+		err = json.Unmarshal([]byte(raw), &h)
+	}
+	return h, err
+}
+
+func (s *Store) resume(ctx context.Context, id string, workers int, rate int64, server bool) (*Job, error) {
 	var raw string
 	var j Job
-	err := s.db.QueryRowContext(ctx, "SELECT header,attempt FROM jobs WHERE id=?", id).Scan(&raw, &j.attempt)
+	err := s.db.QueryRowContext(ctx, "SELECT header,attempt FROM jobs WHERE id=? AND (library IN (SELECT library FROM server_jobs))=?", id, server).Scan(&raw, &j.attempt)
 	if err != nil {
 		return nil, err
 	}
@@ -75,7 +93,7 @@ func (s *Store) Resume(ctx context.Context, id string, workers int, rate int64) 
 }
 
 func (s *Store) Jobs(ctx context.Context, emit func(any) error) error {
-	rows, err := s.db.QueryContext(ctx, "SELECT header,attempt,(SELECT count(*) FROM staged WHERE library=jobs.library) FROM jobs")
+	rows, err := s.db.QueryContext(ctx, "SELECT header,attempt,(SELECT count(*) FROM staged WHERE library=jobs.library) FROM jobs WHERE library NOT IN (SELECT library FROM server_jobs)")
 	if err != nil {
 		return err
 	}
@@ -102,11 +120,19 @@ func (s *Store) Jobs(ctx context.Context, emit func(any) error) error {
 }
 
 func (s *Store) Interrupt(ctx context.Context, id string, cancel bool) error {
+	return s.interrupt(ctx, id, cancel, false)
+}
+
+func (s *Store) InterruptServer(ctx context.Context, id string, cancel bool) error {
+	return s.interrupt(ctx, id, cancel, true)
+}
+
+func (s *Store) interrupt(ctx context.Context, id string, cancel, server bool) error {
 	stmt := "UPDATE jobs SET control='pause' WHERE id=?"
 	if cancel {
 		stmt = "DELETE FROM jobs WHERE id=?"
 	}
-	result, err := s.db.ExecContext(ctx, stmt, id)
+	result, err := s.db.ExecContext(ctx, stmt+" AND (library IN (SELECT library FROM server_jobs))=?", id, server)
 	if err != nil {
 		return err
 	}

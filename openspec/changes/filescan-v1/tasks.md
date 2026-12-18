@@ -47,9 +47,11 @@ Owner approval recorded on 2026-12-17 for the [proposal](proposal.md), [design](
 
 ## 6. Browsing and search
 
-- [ ] 6.1 Add single-snapshot directory, detail and matching-copy queries. Verify offline fixture navigation and computed folder sizes.
-- [ ] 6.2 Implement filtered current and historical search. Verify removed-file search, wildcard boundaries and large pages. Document search syntax.
-- [ ] 6.3 Expose library controls, lightweight dashboard summaries and live server events. Assert never-scanned libraries appear and laptop progress is absent until upload.
+[Verification report](../../../docs/m6-verification.md) · [Exploration API](../../../docs/exploration-api.md)
+
+- [x] 6.1 Add single-snapshot directory, detail and matching-copy queries. Verify offline fixture navigation and computed folder sizes.
+- [x] 6.2 Implement filtered current and historical search. Verify removed-file search, wildcard boundaries and large pages. Document search syntax.
+- [x] 6.3 Expose library controls, lightweight dashboard summaries and live server events. Assert never-scanned libraries appear and laptop progress is absent until upload.
 
 ## 7. S3-compatible storage
 
