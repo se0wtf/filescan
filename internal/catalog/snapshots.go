@@ -59,6 +59,16 @@ func (s *Store) View(ctx context.Context, id string, emit func(any) error) error
 	if err = emit(h); err != nil {
 		return err
 	}
+	return streamView(ctx, tx, seq, h, func(r scanner.Record, first string) error {
+		return emit(struct {
+			scanner.Record
+			First string    `json:"first_seen"`
+			Last  time.Time `json:"last_seen"`
+		}{r, first, h.Completed})
+	})
+}
+
+func streamView(ctx context.Context, tx reader, seq int64, h Snapshot, emit func(scanner.Record, string) error) error {
 	rows, err := tx.QueryContext(ctx, `SELECT v.record,p.proof,p.start,v.first_seen FROM versions v
  LEFT JOIN proofs p ON ?3!='quick' AND p.library=v.library AND p.path=v.path AND p.start<=?2 AND (p.stop IS NULL OR p.stop>?2)
  WHERE v.library=?1 AND v.start<=?2 AND (v.stop IS NULL OR v.stop>?2) ORDER BY v.path`, h.Library.ID, seq, h.Mode)
@@ -83,11 +93,7 @@ func (s *Store) View(ctx context.Context, id string, emit func(any) error) error
 			}
 			r.File.Reused = r.File.Reused || start.Int64 != seq
 		}
-		if err = emit(struct {
-			scanner.Record
-			First string    `json:"first_seen"`
-			Last  time.Time `json:"last_seen"`
-		}{r, first, h.Completed}); err != nil {
+		if err = emit(r, first); err != nil {
 			return err
 		}
 	}

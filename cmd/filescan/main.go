@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/se0wtf/filescan/internal/catalog"
+	"github.com/se0wtf/filescan/internal/comparison"
 	"github.com/se0wtf/filescan/internal/config"
 	"github.com/se0wtf/filescan/internal/transfer"
 	"github.com/se0wtf/filescan/web"
@@ -85,7 +86,7 @@ func run(args []string) error {
 	case "scan":
 		return runScan(args)
 	case "version":
-		fmt.Printf("FileScan M4 (inventory format %d)\n", catalog.InventoryVersion)
+		fmt.Printf("FileScan M5 (inventory format %d)\n", catalog.InventoryVersion)
 		return nil
 	case "backup", "restore":
 		if len(args) < 1 {
@@ -122,6 +123,7 @@ func run(args []string) error {
 		return err
 	}
 	defer app.store.Close()
+	defer app.comparisons.Close()
 	srv := http.Server{Handler: app.handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -139,8 +141,9 @@ func run(args []string) error {
 }
 
 type server struct {
-	store   *catalog.Store
-	handler http.Handler
+	comparisons *comparison.Service
+	store       *catalog.Store
+	handler     http.Handler
 }
 
 func openServer(c config.Config) (*server, error) {
@@ -157,6 +160,7 @@ func openServer(c config.Config) (*server, error) {
 		s.Close()
 		return nil, err
 	}
+	comparisons := comparison.Register(mux, s, c)
 	mux.Handle("/", web.Assets())
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		if _, err := s.Retention(r.Context()); err != nil {
@@ -205,7 +209,7 @@ func openServer(c config.Config) (*server, error) {
 		json.NewEncoder(w).Encode(map[string]any{"retention": c.Retention(stored), "listen": c.Listen, "database": filepath.Base(c.Database)})
 	})
 	protected := http.NewCrossOriginProtection().Handler(mux)
-	return &server{s, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return &server{comparisons, s, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; base-uri 'none'")
 		protected.ServeHTTP(w, r)

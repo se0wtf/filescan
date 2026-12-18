@@ -39,9 +39,11 @@ Owner approval recorded on 2026-12-17 for the [proposal](proposal.md), [design](
 
 ## 5. Comparison engine
 
-- [ ] 5.1 Resolve and validate snapshot IDs, reject repeated libraries within a side and shared snapshots across sides, and implement evidence priority and independent path findings. Pass A7 fixture and randomized reference checks.
-- [ ] 5.2 Add content, copy and directional exact modes, extras, inverse runs, unknowns, counts and bytes. Document coverage denominators and verify the unequal-size, empty and mixed-evidence cases in A7 and A3.
-- [ ] 5.3 Expose temporary background jobs and filtered folder and file pages. Verify stable pagination and exact totals during concurrent ingestion.
+[Verification report](../../../docs/m5-verification.md)
+
+- [x] 5.1 Resolve and validate snapshot IDs, reject repeated libraries within a side and shared snapshots across sides, and implement evidence priority and independent path findings. Pass A7 fixture and randomized reference checks.
+- [x] 5.2 Add content, copy and directional exact modes, extras, inverse runs, unknowns, counts and bytes. Document coverage denominators and verify the unequal-size, empty and mixed-evidence cases in A7 and A3.
+- [x] 5.3 Expose temporary background jobs and filtered folder and file pages. Verify stable pagination and exact totals during concurrent ingestion.
 
 ## 6. Browsing and search
 
