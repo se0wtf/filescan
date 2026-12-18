@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import AxeBuilder from "@axe-core/playwright";
+import { audit, inspect } from "./service";
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -13,17 +13,7 @@ test("packaged service, appearance and retention", async ({ page }, info) => {
     ["serve", "--listen", "127.0.0.1:0"],
     { env: { HOME: home, PATH: "/nonexistent" } },
   );
-  const issues: string[] = [];
-  page.on("pageerror", (e) => issues.push(e.message));
-  page.on("console", (m) => {
-    if (m.type() === "error") issues.push(m.text());
-  });
-  page.on("response", (r) => {
-    if (r.status() >= 400) issues.push(String(r.status()));
-  });
-  page.on("requestfailed", (r) =>
-    issues.push(r.failure()?.errorText ?? "failed"),
-  );
+  const issues = audit(page);
   try {
     const line = await Promise.race([
       once(child.stdout, "data").then(([s]) => String(s)),
@@ -33,26 +23,19 @@ test("packaged service, appearance and retention", async ({ page }, info) => {
     ]);
     await page.goto(line.trim().split(" ").at(-1)!);
     await expect(page.getByText("Server online")).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Dashboard" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Add your first library" }),
+    ).toBeVisible();
+    await page.getByRole("link", { name: "Settings" }).click();
     const count = page.getByRole("spinbutton");
     await expect(count).toHaveValue("10");
     for (const theme of ["light", "dark"]) {
       await page.getByRole("button", { name: theme + " theme" }).click();
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
-      expect(
-        await page.evaluate(
-          () => document.documentElement.scrollWidth <= innerWidth,
-        ),
-      ).toBeTruthy();
-      await page.screenshot({
-        path: info.outputPath(theme + ".png"),
-        fullPage: true,
-      });
-      const { violations } = await new AxeBuilder({ page }).analyze();
-      expect(
-        violations
-          .filter((v) => ["critical", "serious"].includes(v.impact ?? ""))
-          .map((v) => [v.id, v.nodes.map((n) => n.target)]),
-      ).toEqual([]);
+      await inspect(page, info, theme);
     }
     await count.fill("31");
     await page.getByRole("button", { name: "Refresh" }).click();
@@ -62,6 +45,7 @@ test("packaged service, appearance and retention", async ({ page }, info) => {
     await expect(page.getByText("Changes saved")).toBeVisible();
     await page.reload();
     await expect(count).toHaveValue("24");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     await page.getByLabel("Keep all").check();
     await page.getByRole("button", { name: "Save changes" }).click();
     await expect(page.getByText("Changes saved")).toBeVisible();
