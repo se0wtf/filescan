@@ -5,8 +5,7 @@
 - OS: Linux (implementation and test host), x86_64
 - Go: 1.26.12
 - Cross-compile target: darwin/arm64 (verified Mach-O arm64 output)
-- Native macOS testing: CI job on the `macos-15` arm64 runner (implemented this
-  session; has not executed yet — no Apple Silicon hardware on this host)
+- Native macOS testing: GitHub Actions on the `macos-15` arm64 runner
 - Docker: available (release-test passed)
 - Playwright: chromium cached (28 e2e tests passed)
 
@@ -173,14 +172,11 @@ make release-test                      # PASS (Docker Compose install/recreation
 
 ## Remaining Limitations
 
-1. **Native macOS execution is still pending.** The CI job (`macos-15` arm64)
-   now builds natively, runs the Go tests including the new Darwin library
-   tests, exercises synthetic APFS images, remounts, firmlinks and the
-   unpacked archive, and feeds the Linux exchange job — but it has not executed
-   in this session (no Apple Silicon hardware here). Cross-compilation alone
-   cannot qualify a native release; the CI run must pass first. The remount
-   identity assertion additionally depends on APFS fsid stability, which only
-   the runner can confirm.
+1. **Native release qualification requires a complete CI pass.** At `9f1640c`
+   all seven native Go packages, scan and benchmark smoke tests, APFS quick and
+   full scans and the read-only remount passed. The next image was mistaken
+   for the first volume. The regression test now checks the APFS volume UUID
+   against `diskutil` and requires separate library IDs across images.
 2. **HFS+, exFAT, SMB and NFS native fixtures are not yet in CI.** The APFS
    script covers APFS and case-sensitive APFS only; the other filesystems
    remain covered by design and Linux-side tests, not by native runs.

@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 	"unsafe"
 
+	"github.com/google/uuid"
 	"golang.org/x/sys/unix"
 )
 
@@ -37,7 +39,13 @@ func Inspect(path string) (Root, error) {
 	}
 	fsType := cString(fs.Fstypename[:])
 	key := fmt.Sprintf("%s:%x:%x", fsType, fs.Fsid.Val[0], fs.Fsid.Val[1])
-	if fs.Fsid.Val == [2]int32{} {
+	if fsType == "apfs" {
+		id, err := apfsVolumeUUID(fd)
+		if err != nil {
+			return Root{}, fmt.Errorf("cannot identify APFS volume: %w", err)
+		}
+		key = "apfs:" + id.String()
+	} else if fs.Fsid.Val == [2]int32{} {
 		key += fmt.Sprintf(":%d", st.MountID)
 	}
 	rel, err := mountPath(real, st.MountID)
@@ -45,6 +53,30 @@ func Inspect(path string) (Root, error) {
 		return Root{}, err
 	}
 	return Root{real, key, rel, st.Inode, st.MountID}, nil
+}
+
+// Darwin can recycle the device and fsid when another volume mounts.
+// Read the persistent UUID from the pinned directory, even for subfolders.
+// fgetattrlist packs a uint32 length followed by the requested UUID.
+func apfsVolumeUUID(fd int) (uuid.UUID, error) {
+	attrs := unix.Attrlist{
+		Bitmapcount: unix.ATTR_BIT_MAP_COUNT,
+		Volattr:     unix.ATTR_VOL_INFO | unix.ATTR_VOL_UUID,
+	}
+	var result struct {
+		Length uint32
+		ID     uuid.UUID
+	}
+	_, _, errno := syscall.Syscall6(unix.SYS_FGETATTRLIST, uintptr(fd),
+		uintptr(unsafe.Pointer(&attrs)), uintptr(unsafe.Pointer(&result)),
+		unsafe.Sizeof(result), 0, 0)
+	if errno != 0 {
+		return uuid.Nil, errno
+	}
+	if uintptr(result.Length) != unsafe.Sizeof(result) || result.ID == uuid.Nil {
+		return uuid.Nil, errors.New("missing or invalid volume UUID")
+	}
+	return result.ID, nil
 }
 
 // mountPath returns the path relative to the filesystem root, prefixed with

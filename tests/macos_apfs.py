@@ -44,6 +44,11 @@ def attach(image, readonly=False):
     raise AssertionError(f"no mount point for {image}: {data}")
 
 
+def volume_key(mount):
+    info = subprocess.check_output(["diskutil", "info", "-plist", str(mount)])
+    return "apfs:" + plistlib.loads(info)["VolumeUUID"].lower()
+
+
 def detach(mount):
     subprocess.run(["hdiutil", "detach", str(mount)], capture_output=True, timeout=120)
 
@@ -156,6 +161,8 @@ def exercise(binary, work):
         assert summary["bytes_read"] == 0, summary
         assert ".hidden" not in entries, "hidden file included by default"
         lib_id = header["library"]["id"]
+        first_key = volume_key(mount)
+        assert header["library"]["root"]["filesystem"] == first_key, header["library"]
 
         # Full mode with hidden files included: digests match the manifest.
         header, entries, summary = scan(binary, mount, env, "--mode", "full", "--include-hidden")
@@ -180,6 +187,7 @@ def exercise(binary, work):
         mounts.append(mount)
         header, entries, summary = scan(binary, mount, env, "--mode", "full", "--include-hidden")
         assert header["library"]["id"] == lib_id, (header["library"]["id"], lib_id)
+        assert header["library"]["root"]["filesystem"] == first_key, header["library"]
         check_entries(entries, before, "read-only remount")
         assert manifest(mount) == before, "read-only mount changed the source"
         # The mount is genuinely read-only.
@@ -211,6 +219,11 @@ def exercise(binary, work):
         paths = [f["path"] for f in case_before["files"]]
         assert "Photo.jpg" in paths and "photo.jpg" in paths, paths
         header, entries, summary = scan(binary, case_mount, env, "--mode", "full", "--include-hidden")
+        # A newly mounted image can reuse the previous device number and root inode.
+        case_key = volume_key(case_mount)
+        assert case_key != first_key
+        assert header["library"]["root"]["filesystem"] == case_key, header["library"]
+        assert header["library"]["id"] != lib_id, header["library"]
         check_entries(entries, case_before, "case-sensitive scan")
         assert entries["Photo.jpg"]["md5"] != entries["photo.jpg"]["md5"]
         # Raw unicode bytes survive in the inventory records.
