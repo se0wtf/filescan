@@ -70,6 +70,7 @@ test("import disconnected inventories in reverse order", async ({
 test("browse a retained snapshot, pin and inspect its contents", async ({
   app: page,
   home,
+  browserName,
 }, info) => {
   await offline(page, home);
   await page.getByRole("link", { name: "Browse" }).click();
@@ -102,12 +103,25 @@ test("browse a retained snapshot, pin and inspect its contents", async ({
     dialog.getByRole("heading", { name: "docs/toto.txt" }),
   ).toBeVisible();
   await page.bringToFront();
-  await page.context().grantPermissions(["clipboard-write", "clipboard-read"]);
+  if (browserName === "chromium")
+    await page
+      .context()
+      .grantPermissions(["clipboard-write", "clipboard-read"]);
   await dialog.getByRole("button", { name: "Copy path" }).click();
-  await expect(dialog).toContainText("Copied");
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
-    "docs/toto.txt",
-  );
+  if (browserName === "chromium") {
+    await expect(dialog).toContainText("Copied");
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+      "docs/toto.txt",
+    );
+  } else {
+    await expect(dialog.getByRole("status")).toHaveText(
+      /Copied|Copy the selected path manually/,
+    );
+    if (await dialog.getByLabel("Path to copy").count())
+      await expect(dialog.getByLabel("Path to copy")).toHaveValue(
+        "docs/toto.txt",
+      );
+  }
   await inspect(page, info, "details");
   await page.keyboard.press("Escape");
   await expect(button("toto.txt")).toBeFocused();

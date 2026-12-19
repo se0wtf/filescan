@@ -87,7 +87,7 @@ func run(args []string) error {
 	case "scan":
 		return runScan(args)
 	case "version":
-		fmt.Printf("FileScan M9 (inventory format %d)\n", catalog.InventoryVersion)
+		fmt.Printf("FileScan M10 (inventory format %d)\n", catalog.InventoryVersion)
 		return nil
 	case "backup", "restore":
 		if len(args) < 1 {

@@ -71,14 +71,29 @@ func (j *job) results(r *http.Request, side int, mode string, w window) (page, e
 	}
 	ctx := r.Context()
 	where := s.scope + " AND (" + s.filter + ")"
-	if err := j.db.QueryRowContext(ctx, "SELECT count(*),coalesce(sum(size),0) FROM result WHERE "+where, s.args...).Scan(&p.Total.Count, &p.Total.Bytes); err != nil {
+	// Only these predicates are fully represented in the review index.
+	// Folder coverage needs the complete population, including verified files.
+	table := "result"
+	if !s.folders {
+		switch s.filter {
+		case filters[""], filters["missing"], filters["missing_path_unknown"], filters["modified"]:
+			table = "review"
+		}
+	}
+	if err := j.db.QueryRowContext(ctx, "SELECT count(*),coalesce(sum(size),0) FROM "+table+" WHERE "+where, s.args...).Scan(&p.Total.Count, &p.Total.Bytes); err != nil {
 		return p, err
 	}
 	if s.folders {
 		return j.folders(ctx, s, w, p)
 	}
 	items := []file{}
-	query := "SELECT id,lib,scan,record," + s.labels() + " FROM result WHERE " + where + " ORDER BY " + s.order + " LIMIT ? OFFSET ?"
+	// Hydrate full records and labels only for the requested page. Repeat
+	// the order outside the subquery because IN discards ordering.
+	windowSQL := where + " ORDER BY " + s.order + " LIMIT ? OFFSET ?"
+	if table == "review" {
+		windowSQL = "id IN (SELECT id FROM review WHERE " + windowSQL + ") ORDER BY " + s.order
+	}
+	query := "SELECT id,lib,scan,record," + s.labels() + " FROM result WHERE " + windowSQL
 	rows, err := j.db.QueryContext(ctx, query, append(s.args, w.limit+1, w.offset)...)
 	if err != nil {
 		return p, err

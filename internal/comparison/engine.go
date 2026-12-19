@@ -113,6 +113,17 @@ CREATE VIEW evidence AS SELECT e.*,f.verified,f.exact,f.modified,f.duplicate,f.r
  NOT f.verified AND (f.uncertain OR f.target_error) unverified,
  NOT f.verified AND (f.uncertain OR f.target_error) AND f.absent missing_path_unknown
  FROM entry e LEFT JOIN fact f USING(id);
+
+-- Keep a narrow, path-ordered index for the main review screens. A path
+-- can be both modified and missing. Keep it once and preserve both flags.
+CREATE TABLE review (
+ side INTEGER,path TEXT,lib TEXT,id INTEGER,name TEXT,ext TEXT,size INTEGER,
+ missing INTEGER,missing_path_unknown INTEGER,modified INTEGER,
+ PRIMARY KEY(side,path,lib,id)
+) WITHOUT ROWID;
+INSERT INTO review
+ SELECT side,path,lib,id,name,ext,size,missing,missing_path_unknown,modified
+ FROM evidence WHERE missing OR missing_path_unknown OR modified;
 `
 
 type Amount struct {

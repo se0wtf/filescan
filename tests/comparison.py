@@ -116,6 +116,12 @@ def exercise(home):
         assert totals["missing"] == {"count": 2, "bytes": 8192}
         missing = results(job)
         assert sorted(r["path"] for r in missing["items"]) == ["docs/edit.txt", "docs/gone.txt"]
+        query = "?finding=missing&folder=docs&direct=true&extension=.txt&limit=1"
+        first_page = results(job, query)
+        last_page = results(job, query + "&cursor=" + first_page["next"])
+        assert first_page["total"] == last_page["total"] == totals["missing_files"]
+        assert first_page["items"] + last_page["items"] == missing["items"]
+        assert "next" not in last_page
         files = {r["path"]: set(r["findings"]) for r in results(job, "?finding=all")["items"]}
         assert "exact" in files["docs/toto.txt"]
         assert "relocated" in files["photos/original.jpg"]

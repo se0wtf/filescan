@@ -61,11 +61,25 @@ export const test = base.extend<{ home: string; app: Page }>({
     }
   },
 });
+// Playwright WebKit inserts "body {}" while synchronizing animations for a
+// screenshot. The app CSP rejects it. Only that one diagnostic is expected
+// during the screenshot itself. Keep auditing application and axe activity.
+const synchronizing = new WeakSet<Page>();
 export function audit(page: Page) {
   const issues: string[] = [];
   page.on("pageerror", (e) => issues.push(e.message));
   page.on("console", (m) => {
-    if (m.type() === "error") issues.push(m.text());
+    if (m.type() !== "error") return;
+    if (
+      m
+        .text()
+        .startsWith(
+          "Refused to apply a stylesheet because its hash, its nonce, or 'unsafe-inline'",
+        ) &&
+      synchronizing.delete(page)
+    )
+      return;
+    issues.push(m.text());
   });
   page.on("response", (r) => {
     if (r.status() >= 400)
@@ -82,10 +96,15 @@ export async function inspect(page: Page, info: TestInfo, name: string) {
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBe(true);
-  await page.screenshot({
-    path: info.outputPath(name + ".png"),
-    fullPage: true,
-  });
+  if (info.project.use.browserName === "webkit") synchronizing.add(page);
+  try {
+    await page.screenshot({
+      path: info.outputPath(name + ".png"),
+      fullPage: true,
+    });
+  } finally {
+    synchronizing.delete(page);
+  }
   const { violations } = await new AxeBuilder({ page }).analyze();
   expect(
     violations

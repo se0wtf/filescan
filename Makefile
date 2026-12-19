@@ -58,3 +58,15 @@ benchmark:
 	go run ./cmd/sqlitebench -rows 10000000
 
 check: lint test e2e docker-test
+
+.PHONY: package release-test
+package: build arm64
+	install -Dm755 bin/filescan bin/amd64/filescan
+	install -Dm755 bin/filescan-arm64 bin/arm64/filescan
+	for arch in amd64 arm64; do \
+		cp packaging/Dockerfile packaging/compose.yaml packaging/.dockerignore docs/install.md bin/$$arch/ && \
+		tar -czf bin/filescan-linux-$$arch.tar.gz -C bin/$$arch filescan Dockerfile compose.yaml .dockerignore install.md || exit 1; \
+	done
+
+release-test: package
+	sh tests/package.sh
