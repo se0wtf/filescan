@@ -88,7 +88,7 @@ def exercise(home):
 
     def run(*args, code=0, extra=None):
         p = subprocess.run(["./bin/filescan", *args], env={**env, **(extra or {})},
-                           capture_output=True, timeout=30)
+                           stdin=subprocess.DEVNULL, capture_output=True, timeout=30)
         assert not token or token not in p.stderr + p.stdout
         assert p.returncode == code, (args, p.returncode, p.stderr)
         return [json.loads(line) for line in p.stdout.splitlines()]

@@ -1,0 +1,32 @@
+SQLite 3.54.1, seed=83 rows=10000000
+loaded 1000000 in 10.403774358s
+loaded 2000000 in 23.316168091s
+loaded 3000000 in 32.294571592s
+loaded 4000000 in 43.231047755s
+loaded 5000000 in 58.139973755s
+loaded 6000000 in 1m8.943085623s
+loaded 7000000 in 1m18.550165458s
+loaded 8000000 in 1m28.372373468s
+loaded 9000000 in 1m38.926357833s
+loaded 10000000 in 1m48.805327178s
+load 91906 rows/s
+index time=2m4.911850051s data=834613248 indexes+stats=838905856
+hit SEARCH entry USING COVERING INDEX by_content (library=? AND digest=?)
+miss SEARCH entry USING COVERING INDEX by_content (library=? AND digest=?)
+substring SEARCH entry USING COVERING INDEX by_path (library=?)
+unique SEARCH entry USING COVERING INDEX by_content (library=?)
+missing SEARCH a USING COVERING INDEX by_content (library=?)
+missing CORRELATED SCALAR SUBQUERY 1
+missing SEARCH b USING COVERING INDEX by_content (library=? AND digest=?)
+idle hit count=2 elapsed=665.646µs wal=0
+idle miss count=0 elapsed=100.069µs wal=0
+idle substring count=5000 elapsed=2.960905746s wal=0
+idle unique count=4500000 elapsed=2.412050125s wal=0
+idle missing count=500000 elapsed=18.81702487s wal=0
+busy hit count=2 elapsed=11.442607ms wal=251352
+busy miss count=0 elapsed=5.958325ms wal=251352
+busy substring count=5000 elapsed=3.692780328s wal=55191552
+busy unique count=4500000 elapsed=2.419215765s wal=104458512
+busy missing count=500000 elapsed=39.810263215s wal=899099392
+concurrent rows=268000 rate=5573 rows/s wal=899099392
+peak RSS=214424 KiB

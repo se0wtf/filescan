@@ -1,0 +1,6 @@
+Installation, restart, override lock, in-flight backup and recovery passed
+M2 CLI migration, scope, isolation, partial errors and scan modes passed
+A5 offline inventories, validation and chronological ingestion passed
+A7 fixture, modes, 40 randomized directions and pagination during ingestion passed
+M6 exploration passed
+A6 S3 inventory and request audit passed

@@ -78,6 +78,10 @@ Owner approval recorded on 2026-12-17 for the [proposal](proposal.md), [design](
 
 ## 10. Release verification
 
-- [ ] 10.1 Package both Linux architectures and Docker Compose with read-only mounts. Verify installation, update and recovery instructions on clean targets using A9.
-- [ ] 10.2 Repeat the M1 baseline and measure all A10 datasets, peak resources and cold and warm timings. Record reproducible commands, hardware, supported ranges and remaining bottlenecks.
-- [ ] 10.3 Run build, lint, race, integration, Docker, accessibility and browser suites. Inspect desktop and mobile layouts and console. Publish exact results, unresolved failures and skipped environments against A1–A10.
+[Verification report](../../../docs/m10-verification.md) · [Installation](../../../docs/install.md) · [Scale measurements](../../../docs/benchmark-m10.md)
+
+The local matrix includes all four dataset sizes. Release qualification still needs real Safari and a confirmed SSD reference host. ARM64 ran under QEMU.
+
+- [x] 10.1 Package both Linux architectures and Docker Compose with read-only mounts. Verify installation, update and recovery instructions on clean targets using A9.
+- [x] 10.2 Repeat the M1 baseline and measure all A10 datasets, peak resources and cold and warm timings. Record reproducible commands, hardware, supported ranges and remaining bottlenecks.
+- [x] 10.3 Run build, lint, race, integration, Docker, accessibility and browser suites. Inspect desktop and mobile layouts and console. Publish exact results, unresolved failures and skipped environments against A1–A10.

@@ -41,7 +41,7 @@ jobs:
           npx playwright install --with-deps chromium
 
       - name: Run lint, race, CLI, web, Playwright and Docker tests
-        run: make check arm64
+        run: make check release-test
 
       - name: Test the ARM64 binary under QEMU
         run: |
@@ -52,13 +52,8 @@ jobs:
           python3 -B tests/exploration.py "$(command -v qemu-aarch64-static)" ./bin/filescan-arm64
           python3 -B tests/s3.py "$(command -v qemu-aarch64-static)" ./bin/filescan-arm64
 
-      - name: Package the tested executables
-        run: |
-          install -Dm755 bin/filescan bin/amd64/filescan
-          install -Dm755 bin/filescan-arm64 bin/arm64/filescan
-          for arch in amd64 arm64; do
-            tar -czf "bin/filescan-linux-$arch.tar.gz" -C "bin/$arch" filescan
-          done
+      - name: Verify the packaged ARM64 container under QEMU
+        run: sh tests/arm-image.sh
 
       - name: Upload Linux AMD64
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

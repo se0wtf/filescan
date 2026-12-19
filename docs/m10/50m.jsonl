@@ -1,0 +1,81 @@
+{"side": 1, "loaded": 1000000, "elapsed": 12.437464582006214}
+{"side": 1, "loaded": 2000000, "elapsed": 26.499494086019695}
+{"side": 1, "loaded": 3000000, "elapsed": 39.045746059011435}
+{"side": 1, "loaded": 4000000, "elapsed": 52.36431681600516}
+{"side": 1, "loaded": 5000000, "elapsed": 66.13706040300895}
+{"side": 1, "loaded": 6000000, "elapsed": 79.65886707001482}
+{"side": 1, "loaded": 7000000, "elapsed": 94.58057686002576}
+{"side": 1, "loaded": 8000000, "elapsed": 108.07794831701904}
+{"side": 1, "loaded": 9000000, "elapsed": 121.38956011002301}
+{"side": 1, "loaded": 10000000, "elapsed": 134.88217740601976}
+{"side": 1, "loaded": 11000000, "elapsed": 149.17917487202794}
+{"side": 1, "loaded": 12000000, "elapsed": 164.47949079601676}
+{"side": 1, "loaded": 13000000, "elapsed": 178.46870512102032}
+{"side": 1, "loaded": 14000000, "elapsed": 192.99516001000302}
+{"side": 1, "loaded": 15000000, "elapsed": 207.10017404900282}
+{"side": 1, "loaded": 16000000, "elapsed": 222.72661588800838}
+{"side": 1, "loaded": 17000000, "elapsed": 237.18429423801717}
+{"side": 1, "loaded": 18000000, "elapsed": 251.60114994400647}
+{"side": 1, "loaded": 19000000, "elapsed": 266.1449780520052}
+{"side": 1, "loaded": 20000000, "elapsed": 281.27783310000086}
+{"side": 1, "loaded": 21000000, "elapsed": 295.0654134560027}
+{"side": 1, "loaded": 22000000, "elapsed": 309.2534629020083}
+{"side": 1, "loaded": 23000000, "elapsed": 323.5477208950033}
+{"side": 1, "loaded": 24000000, "elapsed": 340.0797893110139}
+{"side": 1, "loaded": 25000000, "elapsed": 355.46694376002415}
+{"side": 2, "loaded": 1000000, "elapsed": 369.57288689902634}
+{"side": 2, "loaded": 2000000, "elapsed": 383.8285398290027}
+{"side": 2, "loaded": 3000000, "elapsed": 397.87058546801563}
+{"side": 2, "loaded": 4000000, "elapsed": 413.60352868100745}
+{"side": 2, "loaded": 5000000, "elapsed": 427.2856843560003}
+{"side": 2, "loaded": 6000000, "elapsed": 442.23872288901475}
+{"side": 2, "loaded": 7000000, "elapsed": 459.45927761201165}
+{"side": 2, "loaded": 8000000, "elapsed": 476.73763151900494}
+{"side": 2, "loaded": 9000000, "elapsed": 493.6025745640218}
+{"side": 2, "loaded": 10000000, "elapsed": 514.3391716160113}
+{"side": 2, "loaded": 11000000, "elapsed": 537.7565590110025}
+{"side": 2, "loaded": 12000000, "elapsed": 565.6491504850273}
+{"side": 2, "loaded": 13000000, "elapsed": 582.4956345690007}
+{"side": 2, "loaded": 14000000, "elapsed": 597.8362771890243}
+{"side": 2, "loaded": 15000000, "elapsed": 613.4379939840001}
+{"side": 2, "loaded": 16000000, "elapsed": 629.3137194520095}
+{"side": 2, "loaded": 17000000, "elapsed": 645.2870410780015}
+{"side": 2, "loaded": 18000000, "elapsed": 661.5670847890142}
+{"side": 2, "loaded": 19000000, "elapsed": 676.9258503060264}
+{"side": 2, "loaded": 20000000, "elapsed": 691.9440340230067}
+{"side": 2, "loaded": 21000000, "elapsed": 708.6848572680028}
+{"side": 2, "loaded": 22000000, "elapsed": 723.2270098600129}
+{"side": 2, "loaded": 23000000, "elapsed": 738.7827682710194}
+{"side": 2, "loaded": 24000000, "elapsed": 754.1567472020106}
+{"side": 2, "loaded": 25000000, "elapsed": 770.060250348004}
+{"index": "live_version", "elapsed": 931.6037605780002, "db": 35793063936}
+{"index": "live_proof", "elapsed": 1088.9667513990134, "db": 38544809984}
+{"index": "version_batch", "elapsed": 1241.3663996490068, "db": 41296556032}
+{"index": "move_origin", "elapsed": 1263.5637291160238, "db": 41296560128}
+{"index": "blake3_lookup", "elapsed": 1486.317327546014, "db": 47499464704}
+{"index": "md5_lookup", "resume_elapsed": 604.4555290770077, "db": 51955953664}
+{"index": "entry_version", "resume_elapsed": 702.119681420998, "db": 54942130176}
+{"index": "entry_parent", "resume_elapsed": 800.5988156810054, "db": 57906405376}
+{"index": "entry_name", "resume_elapsed": 863.3839216550114, "db": 58550874112}
+{"index": "entry_size", "resume_elapsed": 916.8185573600058, "db": 59145342976}
+{"index": "entry_modified", "resume_elapsed": 970.9167335089878, "db": 59839135744}
+{"index": "entry_grams", "resume_elapsed": 1054.942233854992, "db": 60483604480}
+{"db": 60483604480, "sqlite": "3.40.1", "generator_peak_kib": 288192}
+{"startup_ms": 22.65870798146352}
+{"route": "dashboard", "cold_ms": 9.411, "warm_p95_ms": 1.678, "runs": 30}
+{"route": "search", "cold_ms": 37.221, "warm_p95_ms": 7.111, "runs": 30}
+{"route": "folder", "cold_ms": 9.404, "warm_p95_ms": 16.368, "runs": 30}
+{"route": "file", "cold_ms": 1.389, "warm_p95_ms": 2.189, "runs": 30}
+{"phase": "reading", "elapsed": 0.003351983003085479, "processed": 0, "server_kib": 26336, "scratch": 0, "wal": 0}
+{"during_scan_search_ms": 8.521982992533594, "phase": "reading"}
+{"scan": 0, "intervals": [1.0, 1.0, 1.0, 1.0, 1.003]}
+{"during_scan_search_ms": 10.097788996063173, "phase": "reading"}
+{"scan": 1, "intervals": [1.0, 1.0, 1.0, 1.0, 1.0]}
+{"phase": "indexing", "elapsed": 3034.522339396004, "processed": 50000000, "server_kib": 41304, "scratch": 29336403968, "wal": 630392}
+{"phase": "matching", "elapsed": 4479.952818457998, "processed": 50000000, "server_kib": 68388, "scratch": 57382132503, "wal": 630392}
+{"phase": "assigning", "elapsed": 8297.426227081014, "processed": 50000000, "server_kib": 68388, "scratch": 57382132503, "wal": 630392}
+{"phase": "summarizing", "elapsed": 10378.364982458996, "processed": 50000000, "server_kib": 68388, "scratch": 74221731103, "wal": 630392}
+{"phase": "complete", "elapsed": 11179.358675148018, "processed": 50000000, "server_kib": 68388, "scratch": 74221731103, "wal": 630392}
+{"compare_s": 11179.358784284006, "verified": {"count": 20000000, "bytes": 81920000000}, "missing": {"count": 2500000, "bytes": 10240000000}, "modified": {"count": 2500000, "bytes": 10240000000}}
+{"route": "filter", "cold_ms": 2316.112, "warm_p95_ms": 1211.0, "runs": 30}
+{"server_kib": 68388, "scratch": 74221731103, "wal": 630392}
