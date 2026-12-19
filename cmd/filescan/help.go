@@ -32,13 +32,16 @@ var commands = []command{
   --mode MODE       incremental hashes new or changed files (local/external default)
                     full hashes every eligible file
                     quick reads metadata only (network default)
-  --include-hidden  Include hidden entries (skipped by default)
+  --include-hidden  Include hidden entries (skipped by default).
+                    Pass --include-hidden=false to opt out of an inherited
+                    hidden-file preference from linking.
   --exclude GLOB    Replace saved exclusions. Repeat for more patterns.
                     Quote globs such as '*.tmp'. Directories skip whole trees.
   --clear-exclusions Remove saved exclusions instead of setting --exclude
   --scan-dir PATH   Inventory directory (default ~/.local/share/filescan/scan)
 ` + scanOptions},
-	{"libraries", "", "List local filesystem libraries, IDs, roots and last scan dates.", "", ""},
+	{"libraries", "", "List local filesystem libraries, IDs, roots and last scan dates.", "", "  --remote          List eligible remote libraries on the connected server\n"},
+	{"link", "PATH", "Link a local folder to a remote imported library by UUID. Reviews and inherits the latest scan's filters. Requires explicit confirmation; declining leaves both catalogs unchanged.", "/Volumes/BigSpeedy --library UUID", "  --library ID      Remote library UUID (required)\n  --yes             Confirm without interactive prompt (required when not on a terminal)\n"},
 	{"benchmark", "PATH", "Read a sample with 1, 2, 4 and 8 workers. No registration or upload.", "/mnt/photos", "  Reads contents even on network mounts. Up to 512 MB per trial, two rounds.\n  Up to 256 files, first 64 MB each. Cache effects can affect results.\n"},
 	{"serve", "", "Start the private web service. Token file is DATABASE.token (Compose /state/filescan.db.token).", "--roots /mnt/photos", `  --listen ADDRESS  Bind address (default 127.0.0.1:8080)
   --retention N     Snapshots per library (default 10, -1 unlimited)

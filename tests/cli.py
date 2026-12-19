@@ -1,4 +1,4 @@
-"""M11 packaged terminal workflows on synthetic data."""
+"""M12 packaged terminal workflows on synthetic data."""
 import ctypes
 import json
 import os
@@ -161,4 +161,4 @@ with tempfile.TemporaryDirectory() as tmp:
         finally:
             unreadable.chmod(0o700)
     test_levels(home, env, root)
-print("M11 CLI help, benchmark, selection, logging, traversal, progress, resume and JSON passed")
+print("M12 CLI help, benchmark, selection, logging, traversal, progress, resume and JSON passed")

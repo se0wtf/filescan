@@ -122,14 +122,15 @@ func (j *job) results(r *http.Request, side int, mode string, w window) (page, e
 const candidateSQL = `
 WITH possible AS (
  SELECT t.id FROM entry s JOIN entry t INDEXED BY by_path ON t.side=1-s.side AND t.path=s.path WHERE s.id=?1
+ UNION SELECT t.id FROM entry s JOIN entry t INDEXED BY by_norm_path ON t.side=1-s.side AND t.norm_path=s.norm_path AND t.path!=s.path WHERE s.id=?1
  UNION SELECT t.id FROM entry s JOIN entry t INDEXED BY by_content ON t.side=1-s.side AND t.b=s.b AND t.size=s.size WHERE s.id=?1 AND s.b!=''
  UNION SELECT t.id FROM entry s JOIN entry t INDEXED BY by_md ON t.side=1-s.side AND t.md=s.md AND t.size=s.size WHERE s.id=?1 AND s.md!=''
- UNION SELECT t.id FROM entry s JOIN entry t INDEXED BY by_name ON t.side=1-s.side AND t.name=s.name AND t.size=s.size WHERE s.id=?1 AND ?2
+ UNION SELECT t.id FROM entry s JOIN entry t INDEXED BY by_norm_name ON t.side=1-s.side AND t.norm_name=s.norm_name AND t.size=s.size WHERE s.id=?1 AND ?2
 ), candidates AS (SELECT t.id,t.lib,t.scan,t.size, CASE
- WHEN s.path=t.path AND ` + conflict + ` THEN 'modified'
+ WHEN (s.path=t.path OR s.norm_path=t.norm_path) AND ` + conflict + ` THEN 'modified'
  WHEN s.size=t.size AND s.b!='' AND s.b=t.b THEN 'blake3'
  WHEN ` + checksum + ` THEN 'md5_size'
- WHEN ` + probable + ` AND ?2 THEN CASE WHEN s.path=t.path THEN 'path_size' ELSE 'filename_size' END
+ WHEN ` + probable + ` AND ?2 THEN CASE WHEN s.path=t.path OR s.norm_path=t.norm_path THEN 'path_size' ELSE 'filename_size' END
  END evidence
  FROM possible p JOIN entry t ON t.id=p.id JOIN entry s ON s.id=?1
  WHERE s.kind='entry' AND t.kind='entry')

@@ -3,29 +3,11 @@ package catalog
 import (
 	"context"
 	"database/sql"
-	"encoding/binary"
 	"encoding/json"
 	"errors"
-	"fmt"
 
-	"github.com/google/uuid"
 	"github.com/se0wtf/filescan/internal/library"
-	"golang.org/x/sys/unix"
 )
-
-// One scan per library per CLI process. Linux releases this byte-range
-// lock on close or process death, even when no signal handler runs.
-func (s *Store) claim(id string) error {
-	key, err := uuid.Parse(id)
-	if err != nil {
-		return err
-	}
-	lock := unix.Flock_t{Type: unix.F_WRLCK, Start: int64(binary.BigEndian.Uint64(key[:8]) >> 1), Len: 1}
-	if err = unix.FcntlFlock(s.lock.Fd(), unix.F_OFD_SETLK, &lock); err != nil {
-		return fmt.Errorf("library already scanning: %w", err)
-	}
-	return nil
-}
 
 func (s *Store) Resume(ctx context.Context, id string, workers int, rate int64) (*Job, error) {
 	return s.resume(ctx, id, workers, rate, false)

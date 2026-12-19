@@ -19,12 +19,24 @@ CREATE TABLE paired(unit INTEGER PRIMARY KEY,peer INTEGER UNIQUE);
 
 // Different contents can never compete for the same copy. Within a digest,
 // ordinary paths form independent groups. Only hard links can connect paths.
+// Raw path edges always take precedence. A normalized edge is added only
+// when no raw path match exists and no snapshot on either side collapses
+// distinct raw spellings onto the same key; the side-wide source collision
+// check keeps one target unit from satisfying two source units that fall
+// into independent path groups.
 const edges = `
 SELECT s.b,s.size,CASE WHEN a.b IS NULL THEN s.path ELSE '' END component,x.unit,y.unit
 FROM entry s INDEXED BY by_path JOIN member x ON x.id=s.id
 JOIN entry t INDEXED BY by_path ON t.side=1 AND t.path=s.path AND t.size=s.size AND t.b=s.b
 JOIN member y ON y.id=t.id LEFT JOIN aliases a ON a.b=s.b AND a.size=s.size
-WHERE s.side=0 ORDER BY 1,2,3,4,5`
+WHERE s.side=0
+UNION ALL
+SELECT s.b,s.size,CASE WHEN a.b IS NULL THEN s.path ELSE '' END component,x.unit,y.unit
+FROM entry s INDEXED BY by_norm_path JOIN member x ON x.id=s.id
+JOIN entry t INDEXED BY by_norm_path ON t.side=1 AND t.norm_path=s.norm_path AND t.path!=s.path AND t.size=s.size AND t.b=s.b
+JOIN member y ON y.id=t.id LEFT JOIN aliases a ON a.b=s.b AND a.size=s.size
+WHERE s.side=0 AND ` + noRawMatch + ` AND NOT ` + targetCollision + ` AND NOT ` + sideCollision + `
+ORDER BY 1,2,3,4,5`
 
 type graph map[int64][]int64
 

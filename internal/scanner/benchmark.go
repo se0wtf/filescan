@@ -3,9 +3,7 @@ package scanner
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
-	"os"
 	"path/filepath"
 	"sync"
 	"time"
@@ -44,13 +42,13 @@ func Benchmark(ctx context.Context, l library.Library, scope Scope) (Sample, err
 	if len(files) < 2 {
 		return result, errors.New("need at least two readable nonempty files to compare workers")
 	}
-	root, err := unix.Open(l.Root.Path, unix.O_PATH|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	root, err := platformOpenRoot(l.Root.Path)
 	if err != nil {
 		return result, err
 	}
 	defer unix.Close(root)
 	st, err := library.StatFD(root)
-	if err != nil || st.Ino != l.Root.Inode || st.Mnt_id != l.Root.MountID {
+	if err != nil || st.Inode != l.Root.Inode || st.MountID != l.Root.MountID {
 		return result, errChanged
 	}
 	for _, workers := range []int{1, 2, 4, 8, 8, 4, 2, 1} {
@@ -124,30 +122,30 @@ func trial(parent context.Context, root int, files []sampleFile, n int) error {
 
 func (s sampleFile) read(ctx context.Context, root int, buf []byte) error {
 	// Resolve the parent under the pinned root even if a directory was swapped.
-	dir, err := unix.Openat2(root, filepath.Dir(s.path), &unix.OpenHow{Flags: unix.O_PATH | unix.O_DIRECTORY | unix.O_CLOEXEC, Resolve: unix.RESOLVE_BENEATH | unix.RESOLVE_NO_SYMLINKS | unix.RESOLVE_NO_XDEV})
+	dir, err := platformResolveBeneath(root, filepath.Dir(s.path))
 	if err != nil {
 		return err
 	}
 	defer unix.Close(dir)
-	fd, err := unix.Openat(dir, s.file.Name, unix.O_PATH|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	fd, err := platformPinEntry(dir, s.file.Name)
 	if err != nil {
 		return err
 	}
 	defer unix.Close(fd)
 	st, err := library.StatFD(fd)
-	if err != nil || st.Mode&unix.S_IFMT != unix.S_IFREG || st.Ino != s.file.Inode || st.Size != s.file.Size || !timestamp(st.Ctime).Equal(s.file.Changed) || !timestamp(st.Mtime).Equal(s.file.Modified) {
+	if err != nil || st.Mode&unix.S_IFMT != unix.S_IFREG || st.Inode != s.file.Inode || st.Size != s.file.Size || !st.Ctime.Equal(s.file.Changed) || !st.Mtime.Equal(s.file.Modified) {
 		return errChanged
 	}
 	parent, err := library.StatFD(root)
-	if err != nil || parent.Mnt_id != st.Mnt_id {
+	if err != nil || parent.MountID != st.MountID {
 		return errChanged
 	}
-	src, err := os.Open(fmt.Sprintf("/proc/self/fd/%d", fd))
+	src, err := platformReopenRead(fd, dir, s.file.Name)
 	if err != nil {
 		return err
 	}
 	defer src.Close()
 	s.file.Size = s.length
-	_, err = verifyFile(ctx, io.LimitReader(src, int64(s.length)), buf, dir, st, &s.file)
+	_, err = verifyFile(ctx, io.LimitReader(src, int64(s.length)), buf, dir, s.file.Name, st, &s.file)
 	return err
 }

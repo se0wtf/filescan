@@ -2,15 +2,10 @@
 package library
 
 import (
-	"bufio"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
-	"strconv"
-	"strings"
-
-	"golang.org/x/sys/unix"
+	"time"
 )
 
 // Relative is measured from the filesystem root, including the source
@@ -23,69 +18,17 @@ type Root struct {
 	MountID  uint64 `json:"mount_id"`
 }
 
-func Inspect(path string) (Root, error) {
-	abs, err := filepath.Abs(path)
-	if err != nil {
-		return Root{}, err
-	}
-	real, err := filepath.EvalSymlinks(abs)
-	if err != nil {
-		return Root{}, err
-	}
-	fd, err := unix.Open(real, unix.O_PATH|unix.O_DIRECTORY|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0)
-	if err != nil {
-		return Root{}, err
-	}
-	defer unix.Close(fd)
-	st, err := StatFD(fd)
-	if err != nil {
-		return Root{}, err
-	}
-	var fs unix.Statfs_t
-	if err = unix.Fstatfs(fd, &fs); err != nil {
-		return Root{}, err
-	}
-	key := fmt.Sprintf("%x:%x", fs.Type, fs.Fsid.Val)
-	if fs.Fsid.Val == [2]int32{} {
-		key += fmt.Sprintf(":%d:%d", st.Dev_major, st.Dev_minor)
-	}
-	rel, err := mountPath(real, st.Mnt_id)
-	if err != nil {
-		return Root{}, err
-	}
-	return Root{real, key, rel, st.Ino, st.Mnt_id}, nil
-}
-
-// Linux mountinfo escapes the four characters below as octal sequences.
-var unescape = strings.NewReplacer(`\040`, " ", `\011`, "\t", `\012`, "\n", `\134`, "\\")
-
-func mountPath(path string, id uint64) (string, error) {
-	file, err := os.Open("/proc/self/mountinfo")
-	if err != nil {
-		return "", err
-	}
-	defer file.Close()
-	lines := bufio.NewScanner(file)
-	lines.Buffer(nil, 1<<20)
-	prefix := strconv.FormatUint(id, 10) + " "
-	for lines.Scan() {
-		if !strings.HasPrefix(lines.Text(), prefix) {
-			continue
-		}
-		fields := strings.SplitN(lines.Text(), " ", 6)
-		if len(fields) != 6 {
-			break
-		}
-		sub, err := filepath.Rel(unescape.Replace(fields[4]), path)
-		if err != nil || !filepath.IsLocal(sub) {
-			break
-		}
-		return filepath.Join(unescape.Replace(fields[3]), sub), nil
-	}
-	if err := lines.Err(); err != nil {
-		return "", err
-	}
-	return "", errors.New("cannot establish filesystem mount identity")
+// FileInfo is the platform-neutral file metadata used by the scanner.
+// Platform-specific implementations fill this from statx (Linux) or
+// fstat/fstatfs (Darwin).
+type FileInfo struct {
+	Inode   uint64
+	MountID uint64
+	Mode    uint32
+	Size    uint64
+	Mtime   time.Time
+	Ctime   time.Time
+	Btime   *time.Time
 }
 
 func (r Root) Check() error {
@@ -121,28 +64,4 @@ func (r Root) CoversOutput(path string) (bool, error) {
 			return false, err
 		}
 	}
-}
-
-// StatFD uses the descriptor's kernel mount ID on systems where statx
-// omits the field. Comparing device numbers alone would miss bind mounts.
-func StatFD(fd int) (unix.Statx_t, error) {
-	var st unix.Statx_t
-	err := unix.Statx(fd, "", unix.AT_EMPTY_PATH, unix.STATX_BASIC_STATS|unix.STATX_BTIME|unix.STATX_MNT_ID, &st)
-	if err != nil || st.Mnt_id != 0 {
-		return st, err
-	}
-	data, err := os.ReadFile(fmt.Sprintf("/proc/self/fdinfo/%d", fd))
-	if err != nil {
-		return st, err
-	}
-	for line := range strings.SplitSeq(string(data), "\n") {
-		if value, ok := strings.CutPrefix(line, "mnt_id:"); ok {
-			st.Mnt_id, err = strconv.ParseUint(strings.TrimSpace(value), 10, 64)
-			if err == nil && st.Mnt_id != 0 {
-				return st, nil
-			}
-			break
-		}
-	}
-	return st, errors.New("no mount identity for descriptor")
 }

@@ -53,7 +53,28 @@ func (s *Store) Register(ctx context.Context, req library.Library) (library.Libr
 	if err != nil {
 		return req, err
 	}
-	l, err := resolveLibrary(all, req)
+	// Archived (disabled) libraries keep their history but must not participate
+	// in root-based resolution, otherwise a linked replacement sharing the same
+	// root identity would be ambiguous. Explicit ID lookup still finds them so
+	// the caller can report the disabled state.
+	archived := make(map[string]bool)
+	rows, err := tx.QueryContext(ctx, "SELECT library FROM policies WHERE disabled=1")
+	if err != nil {
+		return req, err
+	}
+	for rows.Next() {
+		var id string
+		if err = rows.Scan(&id); err != nil {
+			rows.Close()
+			return req, err
+		}
+		archived[id] = true
+	}
+	rows.Close()
+	if err = rows.Err(); err != nil {
+		return req, err
+	}
+	l, err := resolveLibrary(all, archived, req)
 	if err != nil {
 		return req, err
 	}
@@ -85,7 +106,7 @@ func (s *Store) Register(ctx context.Context, req library.Library) (library.Libr
 	return l, tx.Commit()
 }
 
-func resolveLibrary(all []library.Library, req library.Library) (library.Library, error) {
+func resolveLibrary(all []library.Library, archived map[string]bool, req library.Library) (library.Library, error) {
 	if req.ID != "" {
 		known := false
 		for _, l := range all {
@@ -101,9 +122,30 @@ func resolveLibrary(all []library.Library, req library.Library) (library.Library
 		}
 	}
 	var found *library.Library
+	var foundArchived *library.Library
 	for _, old := range all {
 		a, b := old.Root, req.Root
-		if a.FS == b.FS && a.Relative == b.Relative && a.Inode == b.Inode {
+		sameIdentity := a.FS == b.FS && a.Relative == b.Relative && a.Inode == b.Inode
+		if !sameIdentity && (a.Contains(b) || b.Contains(a)) {
+			return req, fmt.Errorf("root overlaps or replaces library %q (%s)", old.Name, old.ID)
+		}
+		// When an explicit ID is given, only that library participates in
+		// root identity resolution; other libraries at the same root
+		// (including archived ones) must not cause ambiguity.
+		if req.ID != "" && old.ID != req.ID {
+			continue
+		}
+		if sameIdentity {
+			// Archived (disabled) libraries are tracked separately so an
+			// active linked replacement at the same root takes precedence.
+			// When no active library exists, the archived one is returned so
+			// the caller can report the disabled state.
+			if req.ID == "" && archived[old.ID] {
+				if foundArchived == nil {
+					foundArchived = &old
+				}
+				continue
+			}
 			if found != nil {
 				return req, errors.New("ambiguous root identity")
 			}
@@ -111,9 +153,10 @@ func resolveLibrary(all []library.Library, req library.Library) (library.Library
 				return req, fmt.Errorf("possible remount of %q, confirm with --library %s", old.Name, old.ID)
 			}
 			found = &old
-		} else if a.Contains(b) || b.Contains(a) {
-			return req, fmt.Errorf("root overlaps or replaces library %q (%s)", old.Name, old.ID)
 		}
+	}
+	if found == nil {
+		found = foundArchived
 	}
 	if found != nil {
 		if req.ID != "" && req.ID != found.ID || req.Kind != "" && req.Kind != found.Kind || req.Name != "" && req.Name != found.Name {

@@ -34,7 +34,13 @@ var explorationSchema string
 //go:embed migrations/006.sql
 var objectSchema string
 
-var migrations = []string{initialSchema, librarySchema, snapshotSchema, transferSchema, explorationSchema, objectSchema}
+//go:embed migrations/007.sql
+var linkingSchema string
+
+//go:embed migrations/008.sql
+var scopeSchema string
+
+var migrations = []string{initialSchema, librarySchema, snapshotSchema, transferSchema, explorationSchema, objectSchema, linkingSchema, scopeSchema}
 
 type Store struct {
 	db      *sql.DB

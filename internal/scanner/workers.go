@@ -3,11 +3,11 @@ package scanner
 import (
 	"context"
 	"io"
-	"os"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/se0wtf/filescan/internal/library"
 	"golang.org/x/sys/unix"
 )
 
@@ -61,16 +61,20 @@ func (r *countedReader) Read(buf []byte) (int, error) {
 	return n, err
 }
 
-func (w *walker) hash(src *os.File, parent int, st unix.Statx_t, rel string, f File) error {
+func (w *walker) hash(pinned int, parent int, name string, st library.FileInfo, rel string, f File) error {
 	var buf []byte
 	select {
 	case <-w.ctx.Done():
-		src.Close()
 		return w.ctx.Err()
 	case buf = <-w.buffers:
 	}
+	src, err := platformReopenRead(pinned, parent, name)
+	if err != nil {
+		w.buffers <- buf
+		return w.failed(rel, "file", err)
+	}
 	// Traversal may have left this directory by the time verification ends.
-	fd, err := unix.FcntlInt(uintptr(parent), unix.F_DUPFD_CLOEXEC, 0)
+	fd, err := platformDupFD(parent)
 	if err != nil {
 		w.buffers <- buf
 		src.Close()
@@ -80,7 +84,7 @@ func (w *walker) hash(src *os.File, parent int, st unix.Statx_t, rel string, f F
 		defer func() { w.buffers <- buf }()
 		defer unix.Close(fd)
 		reader := countedReader{w.ctx, src, f.Size, &w.limit, w.progress}
-		_, err := verifyFile(w.ctx, &reader, buf, fd, st, &f)
+		_, err := verifyFile(w.ctx, &reader, buf, fd, name, st, &f)
 		if closeErr := src.Close(); err == nil {
 			err = closeErr
 		}
