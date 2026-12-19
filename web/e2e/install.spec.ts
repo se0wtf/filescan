@@ -35,6 +35,18 @@ test("packaged service, appearance and retention", async ({ page }, info) => {
     for (const theme of ["light", "dark"]) {
       await page.getByRole("button", { name: theme + " theme" }).click();
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+      // Interpolating between light and dark palettes can erase contrast
+      // even when both endpoints pass the accessibility audit.
+      const fades = await page
+        .locator("aside nav a[aria-current]")
+        .evaluate((link) =>
+          link
+            .getAnimations()
+            .filter((a) => a instanceof CSSTransition)
+            .map((a) => a.transitionProperty),
+        );
+      expect(fades).not.toContain("color");
+      expect(fades).not.toContain("background-color");
       await inspect(page, info, theme);
     }
     await count.fill("31");
