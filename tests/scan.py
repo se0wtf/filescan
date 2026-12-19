@@ -78,7 +78,7 @@ def exercise(base, command):
     assert scan(root, "--clear-exclusions")[2]["files"] == 5
     assert manifest(root) == before
     with sqlite3.connect(db) as conn:
-        assert conn.execute("PRAGMA user_version").fetchone() == (6,)
+        assert conn.execute("PRAGMA user_version").fetchone() == (8,)
         assert conn.execute("SELECT retention FROM settings").fetchone() == (21,)
         assert conn.execute("SELECT count(*) FROM libraries").fetchone() == (1,)
     conn.close()

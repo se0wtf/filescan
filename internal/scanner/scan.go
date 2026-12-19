@@ -4,7 +4,6 @@ package scanner
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"path"
@@ -148,7 +147,7 @@ func Run(ctx context.Context, l library.Library, scope Scope, lookup Lookup, pro
 	if err = l.Root.Check(); err != nil {
 		return Summary{}, err
 	}
-	fd, err := unix.Open(l.Root.Path, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	fd, err := platformOpenRoot(l.Root.Path)
 	if err != nil {
 		return Summary{}, err
 	}
@@ -158,7 +157,7 @@ func Run(ctx context.Context, l library.Library, scope Scope, lookup Lookup, pro
 	if err != nil {
 		return Summary{}, err
 	}
-	if st.Ino != l.Root.Inode || st.Mnt_id != l.Root.MountID {
+	if st.Inode != l.Root.Inode || st.MountID != l.Root.MountID {
 		return Summary{}, errors.New("root changed during open")
 	}
 	ctx, cancel := context.WithCancelCause(ctx)
@@ -276,11 +275,9 @@ func (w *walker) walk(dir *os.File, prefix string) error {
 	}
 }
 
-func timestamp(t unix.StatxTimestamp) time.Time { return time.Unix(t.Sec, int64(t.Nsec)).UTC() }
-
 func (w *walker) visit(parent int, name, rel string) error {
 	// Pin the entry without opening a device, following a link or blocking on a FIFO.
-	fd, err := unix.Openat(parent, name, unix.O_PATH|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	fd, err := platformPinEntry(parent, name)
 	if err != nil {
 		return w.failed(rel, "subtree", err)
 	}
@@ -289,12 +286,12 @@ func (w *walker) visit(parent int, name, rel string) error {
 	if err != nil {
 		return w.failed(rel, "subtree", err)
 	}
-	if st.Mnt_id != w.root.MountID {
+	if st.MountID != w.root.MountID {
 		return w.excluded(rel, "nested mount")
 	}
 	switch st.Mode & unix.S_IFMT {
 	case unix.S_IFDIR:
-		child, err := unix.Openat(fd, ".", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+		child, err := platformOpenDir(fd)
 		if err != nil {
 			return w.failed(rel, "subtree", err)
 		}
@@ -305,10 +302,9 @@ func (w *walker) visit(parent int, name, rel string) error {
 	default:
 		return nil
 	}
-	f := File{Name: name, Extension: path.Ext(name), Size: st.Size, Inode: st.Ino, Modified: timestamp(st.Mtime), Changed: timestamp(st.Ctime)}
-	if st.Mask&unix.STATX_BTIME != 0 {
-		birth := timestamp(st.Btime)
-		f.Born = &birth
+	f := File{Name: name, Extension: path.Ext(name), Size: st.Size, Inode: st.Inode, Modified: st.Mtime, Changed: st.Ctime}
+	if st.Btime != nil {
+		f.Born = st.Btime
 	}
 	if w.scope.Mode != "quick" && w.lookup != nil {
 		f.Verification, err = w.lookup(rel, f)
@@ -317,13 +313,7 @@ func (w *walker) visit(parent int, name, rel string) error {
 		}
 	}
 	if w.scope.Mode != "quick" && f.Verified == nil {
-		// Reopen the pinned inode. A replacement at the original name cannot
-		// redirect the read to a symlink, FIFO or different regular file.
-		src, err := os.Open(fmt.Sprintf("/proc/self/fd/%d", fd))
-		if err != nil {
-			return w.failed(rel, "file", err)
-		}
-		return w.hash(src, parent, st, rel, f)
+		return w.hash(fd, parent, name, st, rel, f)
 	}
 	return w.send(Record{Type: "entry", Path: rel, File: &f})
 }

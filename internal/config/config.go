@@ -57,9 +57,14 @@ func LoadFlags(args []string, add func(*flag.FlagSet)) (Config, error) {
 	if base == "" {
 		base = filepath.Join(home, ".local", "share")
 	}
-	dir, err := os.UserConfigDir()
-	if err != nil {
-		return c, err
+	dir := os.Getenv("XDG_CONFIG_HOME")
+	if dir == "" {
+		dir, err = os.UserConfigDir()
+		if err != nil {
+			return c, err
+		}
+	} else if !filepath.IsAbs(dir) {
+		return c, errors.New("XDG_CONFIG_HOME must be absolute")
 	}
 	flags := flag.NewFlagSet("filescan", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)

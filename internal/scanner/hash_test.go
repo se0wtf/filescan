@@ -50,7 +50,7 @@ func TestEditBetweenReads(t *testing.T) {
 		if err := os.WriteFile(dir+"/next", []byte("replaced"), 0600); err != nil {
 			t.Fatal(err)
 		}
-		m := timestamp(before.Mtime)
+		m := before.Mtime
 		if err := os.Chtimes(dir+"/next", m, m); err != nil {
 			t.Fatal(err)
 		}
@@ -59,7 +59,7 @@ func TestEditBetweenReads(t *testing.T) {
 		}
 	}}
 	file := File{Name: "data", Size: before.Size}
-	n, err := verifyFile(t.Context(), reader, make([]byte, 4), fd, before, &file)
+	n, err := verifyFile(t.Context(), reader, make([]byte, 4), fd, "data", before, &file)
 	if n != 8 || !errors.Is(err, errChanged) || file.BLAKE3 != "" || file.MD5 != "" || file.Verified != nil {
 		t.Fatal(n, err, file)
 	}

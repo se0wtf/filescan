@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -16,6 +17,7 @@ import (
 	"github.com/se0wtf/filescan/internal/config"
 	"github.com/se0wtf/filescan/internal/library"
 	"github.com/se0wtf/filescan/internal/scanner"
+	"github.com/se0wtf/filescan/internal/transfer"
 	"golang.org/x/term"
 )
 
@@ -37,7 +39,7 @@ func safeStream(stream *os.File, roots []library.Root, store *catalog.Store) boo
 	if st.Sys().(*syscall.Stat_t).Nlink != 1 {
 		return false
 	}
-	name, err := os.Readlink(fmt.Sprintf("/proc/self/fd/%d", stream.Fd()))
+	name, err := library.PathForFD(int(stream.Fd()))
 	if err != nil {
 		return false
 	}
@@ -82,6 +84,9 @@ func runScan(args []string) error {
 	request := library.Library{Root: root}
 	var scope scanner.Scope
 	var clear, yes, noEstimate bool
+	// includeHiddenSet tracks whether --include-hidden was explicitly passed,
+	// so a linked library's persisted preference can serve as the default.
+	var includeHiddenSet bool
 	c, err := config.LoadFlags(args[1:], func(flags *flag.FlagSet) {
 		flags.BoolVar(&noEstimate, "no-estimate", false, "skip estimates")
 		flags.BoolVar(&yes, "yes", false, "confirm empty replacement")
@@ -100,6 +105,15 @@ func runScan(args []string) error {
 	})
 	if err != nil {
 		return err
+	}
+	// Detect whether --include-hidden was explicitly provided on the command
+	// line by re-parsing just that flag from the raw arguments.
+	for _, arg := range args[1:] {
+		if arg == "--include-hidden" || arg == "-include-hidden" ||
+			strings.HasPrefix(arg, "--include-hidden=") || strings.HasPrefix(arg, "-include-hidden=") {
+			includeHiddenSet = true
+			break
+		}
 	}
 	c.NoEstimate = noEstimate
 	if err = checkStreams(c.Roots, roots, nil); err != nil {
@@ -142,9 +156,76 @@ func runScan(args []string) error {
 	if err = store.ProtectOutput(filepath.Join(c.ScanDir, ".output"), append(c.Roots, root.Path)); err != nil {
 		return err
 	}
+
+	// A5: interactive duplicate prevention. For a new interactive
+	// registration with a configured connection, do one bounded remote
+	// lookup before creating state. Existing registrations, explicit
+	// offline use, benchmarks, quiet, JSON and redirected runs skip this.
+	interactive := !c.JSON && !c.Quiet && term.IsTerminal(int(os.Stdout.Fd())) && term.IsTerminal(int(os.Stderr.Fd()))
+	if interactive && !c.Offline && request.ID == "" {
+		if conn, connErr := transfer.Load(c.Connection); connErr == nil {
+			name := request.Name
+			if name == "" {
+				name = filepath.Base(root.Path)
+			}
+			if matches, lookupErr := findDuplicateCandidates(ctx, conn, name); lookupErr == nil && len(matches) > 0 {
+				fmt.Fprintf(os.Stderr, "Similar remote libraries found for name %q:\n", name)
+				for _, m := range matches {
+					date := "never"
+					if m.LastScanDate != nil {
+						date = m.LastScanDate.Format("2006-01-02T15:04:05Z07:00")
+					}
+					fmt.Fprintf(os.Stderr, "  %s  %s  %s  %q\n", m.ID, m.Kind, date, m.Name)
+				}
+				fmt.Fprintln(os.Stderr, "A name match does not establish identity.")
+				fmt.Fprint(os.Stderr, "Enter a library ID to link instead, 'create' to register separately, or 'cancel' to abort: ")
+				var answer string
+				if _, scanErr := fmt.Scanln(&answer); scanErr != nil {
+					return errors.New("scan cancelled; no registration created")
+				}
+				switch answer {
+				case "create":
+					// Proceed with local registration below.
+				case "cancel":
+					return errors.New("scan cancelled; no registration created")
+				default:
+					// Treat the answer as a library ID and link instead.
+					var target *linkTarget
+					for _, m := range matches {
+						if m.ID == answer {
+							t := linkTarget{ID: m.ID, Name: m.Name, Kind: m.Kind}
+							target = &t
+							break
+						}
+					}
+					if target == nil {
+						return fmt.Errorf("library %s not among the listed candidates", answer)
+					}
+					if err := performLink(ctx, conn, store, root, *target, false, true, c.Exclude); err != nil {
+						return err
+					}
+					// After linking, resolve the now-registered library. The link
+					// established the association, so a requested name or kind
+					// must not conflict with the linked registration.
+					request.ID = target.ID
+					request.Name = ""
+					request.Kind = ""
+				}
+			}
+			// A failed lookup permits local work: fall through to Register.
+		}
+	}
+
 	l, err := store.Register(ctx, request)
 	if err != nil {
 		return err
+	}
+	// Apply the persisted hidden-file preference when --include-hidden was
+	// not explicitly passed. This is the initial scope inherited from linking.
+	if !includeHiddenSet {
+		if stored, prefErr := store.LibraryIncludeHidden(ctx, l.ID); prefErr == nil {
+			scope.IncludeHidden = stored
+		}
 	}
 	scope, err = scope.Resolve(l.Kind)
 	if err != nil {

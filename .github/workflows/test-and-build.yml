@@ -19,6 +19,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # tests/upgrade.py builds the pre-migration CLI from Git history.
+          fetch-depth: 0
           persist-credentials: false
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -68,3 +70,116 @@ jobs:
           path: bin/filescan-linux-arm64.tar.gz
           archive: false
           if-no-files-found: error
+
+  test-and-build-macos:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies
+        run: make setup
+
+      - name: Build native Darwin ARM64
+        run: make darwin-arm64
+
+      - name: Verify binary architecture
+        run: |
+          file bin/filescan-darwin-arm64
+          file bin/filescan-darwin-arm64 | grep -q "arm64"
+
+      - name: Run Go tests on Darwin
+        run: |
+          mkdir -p bin/.tmp
+          GOTMPDIR="$(pwd)/bin/.tmp" go test -race -count=1 ./internal/library/ ./internal/scanner/ ./internal/catalog/ ./internal/config/ ./internal/transfer/ ./internal/comparison/ ./cmd/filescan/
+
+      - name: Run CLI smoke tests on Darwin
+        run: |
+          ./bin/filescan-darwin-arm64 version
+          ./bin/filescan-darwin-arm64 help
+          ./bin/filescan-darwin-arm64 libraries
+
+      - name: Verify serve is unavailable on Darwin
+        run: |
+          output=$(./bin/filescan-darwin-arm64 serve 2>&1) && {
+            echo "serve should be refused on Darwin" >&2
+            exit 1
+          }
+          echo "$output" | grep -q "requires Linux" || {
+            echo "serve refusal message missing, got: $output" >&2
+            exit 1
+          }
+          echo "serve correctly refused on Darwin"
+
+      - name: Run scan smoke test on Darwin
+        run: |
+          mkdir -p /tmp/filescan-smoke/sub
+          echo "hello" > /tmp/filescan-smoke/a.txt
+          echo "world" > /tmp/filescan-smoke/sub/b.txt
+          ./bin/filescan-darwin-arm64 scan /tmp/filescan-smoke --offline --json --quiet
+          ./bin/filescan-darwin-arm64 benchmark /tmp/filescan-smoke
+
+      - name: Package Darwin ARM64
+        run: |
+          mkdir -p bin/darwin-arm64
+          install -m755 bin/filescan-darwin-arm64 bin/darwin-arm64/filescan
+          cp docs/install.md docs/macos-first-launch.md bin/darwin-arm64/
+          tar -czf bin/filescan-darwin-arm64.tar.gz -C bin/darwin-arm64 filescan install.md macos-first-launch.md
+
+      - name: Verify synthetic APFS images, remounts and the unpacked archive
+        run: python3 -B tests/macos_apfs.py ./bin/filescan-darwin-arm64
+
+      - name: Upload Darwin ARM64
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: bin/filescan-darwin-arm64.tar.gz
+          archive: false
+          if-no-files-found: error
+
+      - name: Upload the cross-platform exchange artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: exchange-darwin
+          path: bin/exchange/
+          if-no-files-found: error
+
+  test-exchange-linux:
+    needs: test-and-build-macos
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      - name: Build the Linux receiver
+        run: |
+          mkdir -p bin/.tmp
+          CGO_ENABLED=0 go build -trimpath -o bin/filescan ./cmd/filescan
+
+      - name: Download the Darwin exchange artifact
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: exchange-darwin
+          path: bin/exchange
+
+      - name: Import the Darwin inventory on Linux and assert matching
+        run: python3 -B tests/exchange.py bin/exchange ./bin/filescan

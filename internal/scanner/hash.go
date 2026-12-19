@@ -15,7 +15,7 @@ import (
 
 var errChanged = errors.New("file changed while hashing")
 
-func verifyFile(ctx context.Context, src io.Reader, buf []byte, parent int, before unix.Statx_t, f *File) (uint64, error) {
+func verifyFile(ctx context.Context, src io.Reader, buf []byte, parent int, name string, before library.FileInfo, f *File) (uint64, error) {
 	primary, secondary := blake3.New(), md5.New()
 	var total uint64
 	for {
@@ -39,7 +39,7 @@ func verifyFile(ctx context.Context, src io.Reader, buf []byte, parent int, befo
 	if total != f.Size {
 		return total, errChanged
 	}
-	fd, err := unix.Openat(parent, f.Name, unix.O_PATH|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	fd, err := platformVerifyEntry(parent, name)
 	if err != nil {
 		return total, err
 	}
@@ -48,8 +48,8 @@ func verifyFile(ctx context.Context, src io.Reader, buf []byte, parent int, befo
 	if err != nil {
 		return total, err
 	}
-	if before.Mnt_id != after.Mnt_id || before.Ino != after.Ino || before.Size != after.Size ||
-		before.Mtime != after.Mtime || before.Ctime != after.Ctime || before.Mode != after.Mode {
+	if before.MountID != after.MountID || before.Inode != after.Inode || before.Size != after.Size ||
+		!before.Mtime.Equal(after.Mtime) || !before.Ctime.Equal(after.Ctime) || before.Mode != after.Mode {
 		return total, errChanged
 	}
 	verified := time.Now().UTC()

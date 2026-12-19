@@ -22,12 +22,14 @@ PRAGMA journal_mode=OFF;
 PRAGMA synchronous=OFF;
 CREATE TABLE entry (
  id INTEGER PRIMARY KEY,side INTEGER,lib TEXT,scan TEXT,kind TEXT,
- path TEXT,name TEXT,ext TEXT,size INTEGER,b TEXT,md TEXT,physical TEXT,record TEXT
+ path TEXT,norm_path TEXT,name TEXT,norm_name TEXT,ext TEXT,size INTEGER,b TEXT,md TEXT,physical TEXT,record TEXT
 );`
 const indexes = `
 CREATE INDEX by_content ON entry(side,b,size);
 CREATE INDEX by_path ON entry(side,path);
+CREATE INDEX by_norm_path ON entry(side,norm_path);
 CREATE INDEX by_name ON entry(side,name,size,b,md);
+CREATE INDEX by_norm_name ON entry(side,norm_name,size,b,md);
 CREATE INDEX by_md ON entry(side,md,size,b);
 CREATE INDEX by_size ON entry(side,size,b,md);
 CREATE INDEX by_kind ON entry(side,kind);
@@ -42,7 +44,7 @@ func extract(ctx context.Context, db *sql.DB, sel *catalog.Selection, progress *
 		return err
 	}
 	defer tx.Rollback()
-	stmt, err := tx.PrepareContext(ctx, "INSERT INTO entry VALUES(NULL,?,?,?,?,?,?,?,?,?,?,?,?)")
+	stmt, err := tx.PrepareContext(ctx, "INSERT INTO entry VALUES(NULL,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
 	if err != nil {
 		return err
 	}
@@ -64,7 +66,10 @@ func extract(ctx context.Context, db *sql.DB, sel *catalog.Selection, progress *
 		if err != nil {
 			return err
 		}
-		_, err = stmt.ExecContext(ctx, side, h.Library.ID, h.ID, r.Type, key, path.Base(key), path.Ext(key), f.Size, f.BLAKE3, f.MD5, physical, string(raw))
+		normPath := nfcKey(key)
+		base := path.Base(key)
+		normName := nfcName(base)
+		_, err = stmt.ExecContext(ctx, side, h.Library.ID, h.ID, r.Type, key, normPath, base, normName, path.Ext(key), f.Size, f.BLAKE3, f.MD5, physical, string(raw))
 		progress.Add(1)
 		return err
 	})
@@ -80,17 +85,83 @@ const primary = "(s.b!='' AND t.b!='')"
 const secondary = "(s.md!='' AND t.md!='')"
 const conflict = "(s.size!=t.size OR CASE WHEN " + primary + " THEN s.b!=t.b WHEN " + secondary + " THEN s.md!=t.md ELSE 0 END)"
 const checksum = "(s.size=t.size AND NOT " + primary + " AND s.md!='' AND s.md=t.md)"
-const probable = "(s.size=t.size AND NOT " + primary + " AND NOT " + secondary + " AND s.name=t.name)"
+const probable = "(s.size=t.size AND NOT " + primary + " AND NOT " + secondary + " AND s.norm_name=t.norm_name)"
+
+// NFC-normalized path matching. Raw path equality always takes precedence.
+// Normalized keys are a fallback used only when no raw path match exists and
+// no snapshot on either side collapses distinct raw spellings onto the same
+// key. When multiple distinct raw paths in one snapshot normalize to the same
+// path, the match is ambiguous and flagged as unresolved rather than
+// inventing a structural match. Case folding is never applied here; it is
+// confined to duplicate-name suggestions during registration.
+//
+// The subquery alias c keeps these predicates usable from both the analyze
+// query and the copy edges query, which join target entries as t.
+
+// noRawMatch: no entry on the other side shares the exact raw path.
+const noRawMatch = `NOT EXISTS(SELECT 1 FROM entry r INDEXED BY by_path WHERE r.side=1-s.side AND r.path=s.path AND r.kind='entry')`
+
+// targetSpellings: distinct raw spellings on the other side sharing s's
+// normalized path. Repeated copies of one spelling across snapshots or
+// libraries count once; rows are never counted directly.
+const targetSpellings = `(SELECT count(DISTINCT c.path) FROM entry c INDEXED BY by_norm_path WHERE c.side=1-s.side AND c.norm_path=s.norm_path AND c.kind='entry')`
+
+// targetCollision: one snapshot on the other side holds two or more distinct
+// raw spellings that share s's normalized path.
+const targetCollision = `EXISTS(SELECT 1 FROM entry c INDEXED BY by_norm_path WHERE c.side=1-s.side AND c.norm_path=s.norm_path AND c.kind='entry' GROUP BY c.scan HAVING count(DISTINCT c.path)>1)`
+
+// sourceCollision: s's own snapshot holds another distinct raw spelling
+// sharing its normalized path, so a normalized match could let one target
+// entry satisfy two source observations.
+const sourceCollision = `EXISTS(SELECT 1 FROM entry c INDEXED BY by_norm_path WHERE c.side=s.side AND c.scan=s.scan AND c.norm_path=s.norm_path AND c.path!=s.path AND c.kind='entry')`
+
+// sideCollision: any snapshot on s's own side holds another distinct raw
+// spelling sharing its normalized path. Copy pairing uses this stricter form
+// so one target unit can never satisfy two source units from independent
+// path groups.
+const sideCollision = `EXISTS(SELECT 1 FROM entry c INDEXED BY by_norm_path WHERE c.side=s.side AND c.norm_path=s.norm_path AND c.path!=s.path AND c.kind='entry')`
+
+// normUnambiguous: a normalized fallback match is allowed: no snapshot on
+// either side collapses distinct spellings onto this key and at least one
+// entry on the other side shares it.
+const normUnambiguous = `NOT ` + targetCollision + ` AND NOT ` + sourceCollision + ` AND ` + targetSpellings + `>=1`
+
+// normAmbiguous: no raw match and a snapshot on either side collapses
+// distinct raw spellings onto the normalized path.
+const normAmbiguous = noRawMatch + ` AND (` + targetCollision + ` OR ` + sourceCollision + `)`
+
+// normMatch returns an EXISTS subquery for an unambiguous normalized path
+// match with additional conditions on the matching entry.
+func normMatch(conds string) string {
+	return `EXISTS(SELECT 1 FROM entry t INDEXED BY by_norm_path WHERE t.side=1-s.side AND t.norm_path=s.norm_path AND t.kind='entry' AND ` + conds + `)`
+}
+
+// pathMatch returns an EXISTS subquery that prefers raw path equality and
+// falls back to an unambiguous normalized path match.
+func pathMatch(conds string) string {
+	return `(` +
+		`EXISTS(SELECT 1 FROM entry t INDEXED BY by_path WHERE t.side=1-s.side AND t.path=s.path AND t.kind='entry' AND ` + conds + `)` +
+		` OR (` + noRawMatch + ` AND ` + normUnambiguous + ` AND ` + normMatch(conds) + `)` +
+		`)`
+}
+
+// pathExists returns true when any entry on the other side matches by raw or
+// unambiguous normalized path.
+const pathExists = `(` +
+	`EXISTS(SELECT 1 FROM entry t INDEXED BY by_path WHERE t.side=1-s.side AND t.path=s.path AND t.kind='entry')` +
+	` OR (` + noRawMatch + ` AND ` + normUnambiguous + `)` +
+	`)`
 
 // Separate digest-present and digest-absent probes so a large group of
 // identical files does not require checking every peer for a weaker match.
-const analyze = `
+var analyze = `
 CREATE TABLE fact AS SELECT s.id,
  s.b!='' AND EXISTS(SELECT 1 FROM entry t WHERE t.side=1-s.side AND t.b=s.b AND t.size=s.size) verified,
- s.b!='' AND EXISTS(SELECT 1 FROM entry t INDEXED BY by_path WHERE t.side=1-s.side AND t.path=s.path AND t.kind='entry' AND t.b=s.b AND t.size=s.size) exact,
- EXISTS(SELECT 1 FROM entry t INDEXED BY by_path WHERE t.side=1-s.side AND t.path=s.path AND t.kind='entry' AND ` + conflict + `) modified,
- NOT EXISTS(SELECT 1 FROM entry t INDEXED BY by_path WHERE t.side=1-s.side AND t.path=s.path AND t.kind='entry') absent,
- EXISTS(SELECT 1 FROM entry t INDEXED BY by_path WHERE t.side=1-s.side AND t.path=s.path AND t.kind='entry' AND NOT ` + primary + ` AND NOT ` + conflict + `) path_uncertain,
+ s.b!='' AND ` + pathMatch(`t.b=s.b AND t.size=s.size`) + ` exact,
+ ` + pathMatch(conflict) + ` modified,
+ NOT ` + pathExists + ` AND NOT (` + normAmbiguous + `) absent,
+ ` + pathMatch(`NOT `+primary+` AND NOT `+conflict) + ` path_uncertain,
+ ` + normAmbiguous + ` norm_ambiguous,
  s.b!='' AND EXISTS(SELECT 1 FROM entry t WHERE t.side=s.side AND t.b=s.b AND t.size=s.size AND t.id!=s.id) duplicate,
  s.b!='' AND NOT EXISTS(SELECT 1 FROM entry t WHERE t.side=s.side AND t.b=s.b AND t.size=s.size AND t.id<s.id) representative,
  EXISTS(SELECT 1 FROM entry t WHERE t.side=1-s.side AND t.kind='error') target_error,
@@ -103,15 +174,16 @@ CREATE TABLE fact AS SELECT s.id,
  ELSE EXISTS(SELECT 1 FROM entry t INDEXED BY by_md WHERE t.side=1-s.side AND t.size=s.size AND t.md=s.md AND t.b='')
  END checksum,
  CASE WHEN s.b!='' AND s.md!='' THEN
- (SELECT count(*) FROM (SELECT 1 FROM entry t INDEXED BY by_name WHERE t.side=1-s.side AND t.name=s.name AND t.size=s.size AND t.b='' AND t.md='' AND t.kind='entry' LIMIT 2))
- ELSE (SELECT count(*) FROM (SELECT 1 FROM entry t INDEXED BY by_name WHERE t.side=1-s.side AND t.kind='entry' AND ` + probable + ` LIMIT 2)) END probable
+ (SELECT count(*) FROM (SELECT 1 FROM entry t INDEXED BY by_norm_name WHERE t.side=1-s.side AND t.norm_name=s.norm_name AND t.size=s.size AND t.b='' AND t.md='' AND t.kind='entry' LIMIT 2))
+ ELSE (SELECT count(*) FROM (SELECT 1 FROM entry t INDEXED BY by_norm_name WHERE t.side=1-s.side AND t.kind='entry' AND ` + probable + ` LIMIT 2)) END probable
  FROM entry s WHERE s.kind='entry';
 CREATE UNIQUE INDEX facts ON fact(id);
 CREATE VIEW evidence AS SELECT e.*,f.verified,f.exact,f.modified,f.duplicate,f.representative,f.absent,f.path_uncertain,
+ f.norm_ambiguous,
  f.checksum,f.probable,f.target_error,f.uncertain,
- NOT f.verified AND NOT(f.uncertain OR f.target_error) missing,
- NOT f.verified AND (f.uncertain OR f.target_error) unverified,
- NOT f.verified AND (f.uncertain OR f.target_error) AND f.absent missing_path_unknown
+ NOT f.verified AND NOT(f.uncertain OR f.target_error OR f.norm_ambiguous) missing,
+ NOT f.verified AND (f.uncertain OR f.target_error OR f.norm_ambiguous) unverified,
+ NOT f.verified AND (f.uncertain OR f.target_error OR f.norm_ambiguous) AND (f.absent OR f.norm_ambiguous) missing_path_unknown
  FROM entry e LEFT JOIN fact f USING(id);
 
 -- Keep a narrow, path-ordered index for the main review screens. A path

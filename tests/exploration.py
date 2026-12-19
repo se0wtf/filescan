@@ -212,6 +212,8 @@ def exercise(home):
     old = Path("internal/catalog/migrations/002.sql").read_text()
     db.executescript(f"""
         DROP TABLE s3_roots;
+        DROP TABLE alternate_roots;
+        DROP TABLE library_scope;
         CREATE TEMP TABLE old_libraries AS SELECT * FROM libraries;
         DROP TABLE libraries;
         {old}

@@ -59,16 +59,16 @@ func (s *Store) Import(ctx context.Context, file string, d Delivery, keep int) (
 
 func registerImport(ctx context.Context, tx *sql.Tx, m manifest) error {
 	l := m.Library
-	var known, allowed bool
-	err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM libraries WHERE id=?1),
- EXISTS(SELECT 1 FROM libraries JOIN imports ON library=id
- WHERE id=?1 AND kind=?2 AND filesystem=?3 AND relative=?4 AND inode=?5
- AND NOT EXISTS(SELECT 1 FROM policies WHERE library=?1 AND disabled=1))`,
-		l.ID, l.Kind, l.Root.FS, l.Root.Relative, fmt.Sprint(l.Root.Inode)).Scan(&known, &allowed)
+	var known bool
+	err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM libraries WHERE id=?1)`, l.ID).Scan(&known)
 	if err != nil {
 		return err
 	}
 	if known {
+		allowed, err := rootAuthorized(ctx, tx, l.ID, l.Kind, l.Root.FS, l.Root.Relative, fmt.Sprint(l.Root.Inode))
+		if err != nil {
+			return err
+		}
 		if !allowed {
 			return ErrConflict
 		}

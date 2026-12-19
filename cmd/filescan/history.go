@@ -27,6 +27,7 @@ func manage(action string, args []string) error {
 		id, args = args[0], args[1:]
 	}
 	var yes, noEstimate bool
+	var remoteList bool
 	var override *int
 	if action == "retain" {
 		if len(args) == 0 {
@@ -52,6 +53,9 @@ func manage(action string, args []string) error {
 			flags.IntVar(&workers, "workers", -1, "hash workers")
 			flags.Int64Var(&rate, "rate", -1, "bytes per second")
 		}
+		if action == "libraries" {
+			flags.BoolVar(&remoteList, "remote", false, "list remote libraries")
+		}
 	})
 	if err != nil {
 		return err
@@ -60,6 +64,9 @@ func manage(action string, args []string) error {
 		return fmt.Errorf("%w: use 1–64 workers and a nonnegative rate", errUsage)
 	}
 	c.NoEstimate = noEstimate
+	if action == "libraries" && remoteList {
+		return runRemoteLibraries(c)
+	}
 	if action == "libraries" {
 		all, err := catalog.LocalLibraries(context.Background(), c.Database, c.Roots)
 		if err != nil {

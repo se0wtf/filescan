@@ -161,12 +161,8 @@ button.icon {
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  button,
-  aside nav a {
-    transition:
-      background 0.14s,
-      color 0.14s,
-      transform 0.12s;
+  button {
+    transition: transform 0.12s;
   }
   button:active:enabled {
     transform: scale(0.975);
