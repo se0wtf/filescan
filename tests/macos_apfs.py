@@ -127,6 +127,9 @@ def check_entries(entries, man, label):
 
 def exercise(binary, work):
     binary = os.path.abspath(binary)
+    # macOS TMPDIR can start with /var, a symlink to /private/var.
+    # FileScan requires every ancestor of its state files to be symlink-free.
+    work = work.resolve(strict=True)
     home = work / "home"
     home.mkdir()
     env = {"HOME": str(home), "XDG_DATA_HOME": str(home / "data"),
