@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"runtime"
 	"strings"
 )
 
@@ -83,7 +84,11 @@ func showHelp(name string) error {
 			}
 			fmt.Printf("%s\n\nUsage: filescan %s\nRequired: %s\n", c.purpose, strings.TrimSpace(name+" "+c.required), req)
 			if name != "version" {
-				fmt.Print("\nOptional settings after required inputs:\n" + c.options + `  --config FILE     TOML (default ~/.config/filescan/config.toml)
+				configHome := "~/.config"
+				if runtime.GOOS == "darwin" {
+					configHome = "~/Library/Application Support"
+				}
+				fmt.Print("\nOptional settings after required inputs:\n" + c.options + `  --config FILE     TOML (default ` + configHome + `/filescan/config.toml)
   --database FILE   Local catalog (default ~/.local/share/filescan/filescan.db)
   --roots PATHS     Protected absolute roots separated by : (default none)
   --log-level LEVEL debug, info (default), warn or error

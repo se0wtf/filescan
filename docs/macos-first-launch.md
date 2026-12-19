@@ -13,7 +13,6 @@ FileScan M12 delivers a native macOS ARM64 client for read-only file inventories
 1. Extract the archive:
    ```sh
    tar -xzf filescan-darwin-arm64.tar.gz
-   cd darwin-arm64
    ```
 
 2. The binary is unsigned (Developer ID signing and notarization are deferred). On first launch, macOS Gatekeeper may block it. To proceed:
@@ -32,10 +31,10 @@ FileScan M12 delivers a native macOS ARM64 client for read-only file inventories
 |---|---|
 | Catalog database | `~/.local/share/filescan/filescan.db` |
 | Scan inventories | `~/.local/share/filescan/scan/` |
-| Configuration | `~/.config/filescan/config.toml` |
-| Saved connection | `~/.config/filescan/connection.json` |
+| Configuration | `~/Library/Application Support/filescan/config.toml` |
+| Saved connection | `~/Library/Application Support/filescan/connection.json` |
 
-On macOS, `~/.local/share` maps to the XDG data home. To use standard macOS locations, set `XDG_DATA_HOME` and `XDG_CONFIG_HOME` or pass `--database` and `--config` explicitly.
+Set `XDG_DATA_HOME` and `XDG_CONFIG_HOME` to absolute paths to override these base directories. The `--database` and `--config` flags select individual files.
 
 ## Connecting to a NAS
 

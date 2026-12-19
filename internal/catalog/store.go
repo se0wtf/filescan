@@ -45,6 +45,7 @@ var migrations = []string{initialSchema, librarySchema, snapshotSchema, transfer
 type Store struct {
 	db      *sql.DB
 	lock    *os.File
+	claims  *os.File
 	waiting chan struct{}
 	writer  chan struct{}
 }
@@ -58,7 +59,7 @@ func connect(path, mode string) (*sql.DB, error) {
 	return db, err
 }
 
-var reservedSuffixes = [...]string{"", "-wal", "-shm", "-journal", ".lock", ".token"}
+var reservedSuffixes = [...]string{"", "-wal", "-shm", "-journal", ".lock", ".token", ".claims"}
 
 func lockCatalog(file string, roots []string, exclusive bool) (*os.File, error) {
 	for _, suffix := range reservedSuffixes {
@@ -91,7 +92,11 @@ func Open(path string, roots []string) (*Store, error) {
 		lock.Close()
 		return nil, err
 	}
-	s := &Store{db, lock, make(chan struct{}, 32), make(chan struct{}, 1)}
+	s := &Store{db: db, lock: lock, waiting: make(chan struct{}, 32), writer: make(chan struct{}, 1)}
+	if err = s.openClaims(path); err != nil {
+		s.Close()
+		return nil, err
+	}
 	if err = s.init(); err != nil {
 		s.Close()
 		return nil, err
@@ -199,7 +204,13 @@ func checkSchema(db interface{ QueryRow(string, ...any) *sql.Row }) error {
 	return nil
 }
 
-func (s *Store) Close() error { return errors.Join(s.db.Close(), s.lock.Close()) }
+func (s *Store) Close() error {
+	err := s.db.Close()
+	if s.claims != nil {
+		err = errors.Join(err, s.claims.Close())
+	}
+	return errors.Join(err, s.lock.Close())
+}
 
 func (s *Store) Retention(ctx context.Context) (int, error) {
 	var value int

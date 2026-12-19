@@ -23,3 +23,6 @@ func (s *Store) claim(id string) error {
 	}
 	return nil
 }
+
+// Linux OFD locks are independent of the catalog flock.
+func (s *Store) openClaims(string) error { return nil }
