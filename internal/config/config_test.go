@@ -97,3 +97,22 @@ secret_key_env = "TEST_S3_SECRET"
 		t.Fatal("expected canonical endpoint without credentials")
 	}
 }
+
+func TestLogPrecedence(t *testing.T) {
+	d := t.TempDir()
+	file := filepath.Join(d, "level.toml")
+	if err := os.WriteFile(file, []byte("log_level='warn'"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ env, flag, want string }{{"", "", "warn"}, {"error", "", "error"}, {"error", "debug", "debug"}} {
+		t.Setenv("FILESCAN_LOG_LEVEL", tc.env)
+		args := []string{"--config", file}
+		if tc.flag != "" {
+			args = append(args, "--log-level", tc.flag)
+		}
+		c, err := config.Load(args)
+		if err != nil || c.LogLevel != tc.want {
+			t.Fatal(c.LogLevel, err)
+		}
+	}
+}

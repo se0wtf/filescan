@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 
 	"github.com/google/uuid"
@@ -85,6 +86,20 @@ func (s *Store) Register(ctx context.Context, req library.Library) (library.Libr
 }
 
 func resolveLibrary(all []library.Library, req library.Library) (library.Library, error) {
+	if req.ID != "" {
+		known := false
+		for _, l := range all {
+			if l.ID == req.ID {
+				known = true
+				if l.Root.FS != req.Root.FS || l.Root.Relative != req.Root.Relative || l.Root.Inode != req.Root.Inode {
+					return req, fmt.Errorf("library %q (%s) belongs to a different filesystem or root. Check the mount and run filescan libraries", l.Name, l.ID)
+				}
+			}
+		}
+		if !known {
+			return req, errors.New("unknown library ID in this local catalog. For a new drive, omit --library. For an existing drive, check --database and run filescan libraries")
+		}
+	}
 	var found *library.Library
 	for _, old := range all {
 		a, b := old.Root, req.Root
@@ -110,9 +125,7 @@ func resolveLibrary(all []library.Library, req library.Library) (library.Library
 		}
 		return *found, nil
 	}
-	if req.ID != "" {
-		return req, errors.New("selected library does not match this filesystem and root")
-	}
+
 	if req.Kind == "" {
 		req.Kind = "local"
 	}
@@ -183,3 +196,59 @@ func (s *Store) RegisterS3(ctx context.Context, name string, root library.S3Root
 	}
 	return l, tx.Commit()
 }
+
+type LocalLibrary struct {
+	library.Library
+	Latest Snapshot
+}
+
+// LocalLibraries reads registered filesystem roots without creating a catalog
+// or migrating an existing one. SQLite needs its WAL when a writer is live.
+func LocalLibraries(ctx context.Context, path string, roots []string) ([]LocalLibrary, error) {
+	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	for _, suffix := range reservedSuffixes {
+		if err := protect(path+suffix, roots); err != nil {
+			return nil, err
+		}
+	}
+	mode := "ro"
+	if _, err := os.Stat(path + "-wal"); errors.Is(err, os.ErrNotExist) {
+		mode += "&immutable=1"
+	}
+	db, err := connect(path, mode)
+	if err != nil {
+		return nil, err
+	}
+	defer db.Close()
+	var version int
+	if err = db.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
+		return nil, err
+	}
+	all, err := libraries(ctx, db, version)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]LocalLibrary, 0, len(all))
+	for _, l := range all {
+		last, err := latest(ctx, db, l.ID)
+		if err != nil {
+			return nil, err
+		}
+		result = append(result, LocalLibrary{l, last})
+	}
+	return result, nil
+}
+
+func (s *Store) Latest(ctx context.Context, id string) (Snapshot, error) {
+	return latest(ctx, s.db, id)
+}
+func latest(ctx context.Context, db *sql.DB, id string) (Snapshot, error) {
+	_, snap, err := readSnapshot(db.QueryRowContext(ctx, "SELECT seq,header,completed,pinned,totals FROM snapshots WHERE library=? ORDER BY seq DESC LIMIT 1", id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return Snapshot{}, nil
+	}
+	return snap, err
+}
+func (j *Job) Resumed() bool { return j.attempt > 1 }

@@ -37,7 +37,7 @@ The default port is local to the Docker host. For VPN access, use a private HTTP
 
 ## Laptop connection
 
-The NAS generates a private file alongside its database with suffix `.token`. In Compose it is `/state/filescan.db.token`. Transfer it to the laptop over a private channel. Never paste the value into a command or shell history. Use the hidden prompt or supply it to this process only with Bash tracing disabled.
+At startup, the server logs the absolute path of the private ingest token file and the hidden-prompt command. Check the terminal or run `docker compose -p filescan logs filescan`. The token value stays in the owner-only file (mode 0600) alongside the database with suffix `.token`. In Compose it is `/state/filescan.db.token`. Transfer it to the laptop over a private channel. Never paste the value into a command or shell history. Use the hidden prompt or supply it to this process only with Bash tracing disabled.
 
 ```bash
 FILESCAN_INGEST_TOKEN="$(< /private/path/ingest.token)" ./filescan connect https://filescan.home
@@ -45,7 +45,17 @@ FILESCAN_INGEST_TOKEN="$(< /private/path/ingest.token)" ./filescan connect https
 ./filescan status
 ```
 
-Scans deliver completed inventories automatically after connection. An offline scan stays on the laptop until a later delivery.
+Alternatively run `./filescan connect https://filescan.home` and enter the token at the hidden prompt. Scans deliver completed inventories automatically after connection. An offline scan stays on the laptop until a later delivery.
+
+## Scanning large drives
+
+Run `./filescan help scan` for options. On the first scan, omit `--library` and let FileScan generate an ID. Check `./filescan libraries` for local IDs and last scan dates. If a known ID fails, check the mount and database before trying again. The default external scan reads each new file once to calculate both digests. Use `--mode quick` for metadata only.
+
+Interactive scans use the latest compatible totals or count eligible files before scanning. Use `--no-estimate` on scan or resume to skip that work. The ETA covers scanning only. Rates use decimal MB/s. JSON preserves numeric byte counters.
+
+Try `./filescan benchmark /mnt/drive-a` before choosing `--workers`. It reads real file prefixes, including on network mounts, with up to 512 MB per trial across at most eight trials. It never writes to the source, registers a library or uploads data. Cache effects and the mix of files can change the result. The suggestion applies only when you pass it to the scan command.
+
+Operational logs go to stderr, human-readable on a terminal and JSON when redirected. Usage errors remain readable text. Set `--log-level`, `FILESCAN_LOG_LEVEL` or TOML `log_level` in that priority order. Choose `debug`, `info` (default), `warn` or `error`. At warn or error the startup token path is suppressed.
 
 ## Backup, update and recover
 

@@ -33,7 +33,14 @@ def serve(command, env):
         proc.terminate()
         out, err = proc.communicate(timeout=15)
         assert proc.returncode == 0, "server did not stop cleanly"
-        assert not out and not err, "unexpected log output"
+        assert not out
+        if command[0] != os.environ.get("FILESCAN_UPGRADE_FROM"):
+            event = json.loads(err)
+            assert event["level"] == "info" and event["operation"] == "serve"
+            path = Path(event["token_file"])
+            if "FILESCAN_DATABASE" in env:
+                assert str(path) == env["FILESCAN_DATABASE"] + ".token"
+            assert path.read_bytes().strip() not in err and "filescan connect" in event["message"]
 
 
 def exercise(command, directory):

@@ -33,11 +33,8 @@ func remote(action string, args []string) error {
 		return err
 	}
 	defer store.Close()
-	if !safeStream(os.Stderr, nil, store) {
-		return errUnsafeStderr
-	}
-	if !safeStream(os.Stdout, nil, store) {
-		return errors.New("unsafe output destination")
+	if err = checkStreams(c.Roots, nil, store); err != nil {
+		return err
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -102,8 +99,10 @@ func deliver(ctx context.Context, store *catalog.Store, c config.Config, single 
 		return errors.New("run filescan connect first")
 	}
 	interactive := !c.JSON && term.IsTerminal(int(os.Stdout.Fd()))
+	log := logger(c, "upload")
 	pending := false
 	send := func(d catalog.Delivery) error {
+		log.Debug().Msg("upload started")
 		err := loadErr
 		if err == nil {
 			d.Accepted, err = conn.Send(ctx, &d, func(offset, rate int64) {
@@ -112,7 +111,7 @@ func deliver(ctx context.Context, store *catalog.Store, c config.Config, single 
 				}
 				eta := int64(math.Ceil(float64(d.Size-offset) / float64(rate)))
 				if interactive {
-					fmt.Fprintf(os.Stderr, "Uploading %d of %d bytes, %d B/s, about %d s remaining\n", offset, d.Size, rate, eta)
+					fmt.Fprintf(os.Stderr, "Uploading %s of %s, %s/s, about %d s remaining\n", units(uint64(offset), false), units(uint64(d.Size), false), units(uint64(rate), true), eta)
 				} else {
 					json.NewEncoder(os.Stderr).Encode(map[string]any{"type": "upload_progress", "scan_id": d.ID, "offset": offset, "size": d.Size, "bytes_per_second": rate, "eta_seconds": eta})
 				}
@@ -126,6 +125,7 @@ func deliver(ctx context.Context, store *catalog.Store, c config.Config, single 
 		}
 		d.Result = ""
 		if err != nil {
+			log.Warn().Msg("upload pending")
 			pending = true
 			d.Result = err.Error()
 		}
