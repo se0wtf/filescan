@@ -29,6 +29,7 @@ test: build
 	mkdir -p bin/.tmp
 	go test -race ./...
 	python3 tests/install.py
+	python3 -B tests/cli.py
 	python3 tests/scan.py
 	python3 -B tests/history.py
 	python3 -B tests/transfer.py

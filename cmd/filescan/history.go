@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
+	"fmt"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -14,26 +15,27 @@ import (
 
 	"github.com/se0wtf/filescan/internal/catalog"
 	"github.com/se0wtf/filescan/internal/config"
+	"github.com/se0wtf/filescan/internal/library"
 )
 
 func manage(action string, args []string) error {
 	var id string
-	if action != "status" {
+	if action != "status" && action != "libraries" {
 		if len(args) == 0 {
 			return errUsage
 		}
 		id, args = args[0], args[1:]
 	}
-	var yes bool
+	var yes, noEstimate bool
 	var override *int
 	if action == "retain" {
 		if len(args) == 0 {
-			return errors.New("expected a retention count, -1 or default")
+			return fmt.Errorf("%w: expected a retention count, -1 or default", errUsage)
 		}
 		if args[0] != "default" {
 			n, err := strconv.Atoi(args[0])
 			if err != nil || n == 0 || n < -1 {
-				return errors.New("expected a positive count, -1 or default")
+				return fmt.Errorf("%w: expected a positive count, -1 or default", errUsage)
 			}
 			override = &n
 		}
@@ -46,6 +48,7 @@ func manage(action string, args []string) error {
 			flags.BoolVar(&yes, "yes", false, "confirm operation")
 		}
 		if action == "resume" {
+			flags.BoolVar(&noEstimate, "no-estimate", false, "skip estimates")
 			flags.IntVar(&workers, "workers", -1, "hash workers")
 			flags.Int64Var(&rate, "rate", -1, "bytes per second")
 		}
@@ -53,16 +56,39 @@ func manage(action string, args []string) error {
 	if err != nil {
 		return err
 	}
+	if action == "resume" && (workers == 0 || workers < -1 || workers > 64 || rate < -1) {
+		return fmt.Errorf("%w: use 1–64 workers and a nonnegative rate", errUsage)
+	}
+	c.NoEstimate = noEstimate
+	if action == "libraries" {
+		all, err := catalog.LocalLibraries(context.Background(), c.Database, c.Roots)
+		if err != nil {
+			return err
+		}
+		var roots []library.Root
+		for _, l := range all {
+			roots = append(roots, l.Root)
+		}
+		if err = checkStreams(c.Roots, roots, nil); err != nil {
+			return err
+		}
+		fmt.Println("LIBRARY_ID  TYPE  LAST_SCAN  NAME  ROOT")
+		for _, l := range all {
+			date := "never"
+			if l.Latest.ID != "" {
+				date = l.Latest.Completed.Format("2006-01-02T15:04:05Z07:00")
+			}
+			fmt.Printf("%s  %s  %s  %q  %q\n", l.ID, l.Kind, date, l.Name, l.Root.Path)
+		}
+		return nil
+	}
 	store, err := catalog.Open(c.Database, c.Roots)
 	if err != nil {
 		return err
 	}
 	defer store.Close()
-	if !safeStream(os.Stderr, nil, store) {
-		return errUnsafeStderr
-	}
-	if !safeStream(os.Stdout, nil, store) {
-		return errors.New("unsafe output destination")
+	if err = checkStreams(c.Roots, nil, store); err != nil {
+		return err
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -117,8 +143,10 @@ type deliveryEvent struct {
 	catalog.Delivery
 }
 
+func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", "'\\''") + "'" }
+
 func transferEvent(d catalog.Delivery) deliveryEvent {
-	state, retry := "pending", "filescan upload '"+strings.ReplaceAll(d.Path, "'", "'\\''")+"'"
+	state, retry := "pending", "filescan upload "+shellQuote(d.Path)
 	if d.Accepted != "" {
 		state = "accepted"
 		retry = ""

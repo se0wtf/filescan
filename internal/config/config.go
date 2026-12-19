@@ -15,6 +15,8 @@ import (
 )
 
 type Config struct {
+	LogLevel                              string
+	NoEstimate                            bool
 	S3                                    map[string]S3Connection `json:"-"`
 	Database, Listen, ScanDir, Connection string
 	Offline, JSON, Quiet                  bool
@@ -64,6 +66,7 @@ func LoadFlags(args []string, add func(*flag.FlagSet)) (Config, error) {
 	flags.BoolVar(&c.Offline, "offline", false, "skip delivery")
 	flags.BoolVar(&c.JSON, "json", false, "JSON events")
 	flags.BoolVar(&c.Quiet, "quiet", false, "suppress progress and entries")
+	flags.String("log-level", "", "diagnostic level")
 	file := flags.String("config", "", "TOML file")
 	for _, k := range []string{"listen", "database", "retention", "roots", "scan-dir"} {
 		flags.String(k, "", "")
@@ -79,6 +82,7 @@ func LoadFlags(args []string, add func(*flag.FlagSet)) (Config, error) {
 		*file = filepath.Join(dir, "filescan", "config.toml")
 	}
 	var t struct {
+		LogLevel  string                  `toml:"log_level"`
 		S3        map[string]S3Connection `toml:"s3"`
 		ScanDir   string                  `toml:"scan_dir"`
 		Listen    string
@@ -106,6 +110,12 @@ func LoadFlags(args []string, add func(*flag.FlagSet)) (Config, error) {
 			return fromFile, "toml"
 		}
 		return fallback, "default"
+	}
+	c.LogLevel, _ = resolve("log-level", t.LogLevel, "info")
+	switch c.LogLevel {
+	case "debug", "info", "warn", "error":
+	default:
+		return c, fmt.Errorf("%w: log level must be debug, info, warn or error", ErrArguments)
 	}
 	c.Connection = filepath.Join(dir, "filescan", "connection.json")
 	c.ScanDir, _ = resolve("scan-dir", t.ScanDir, filepath.Join(base, "filescan", "scan"))

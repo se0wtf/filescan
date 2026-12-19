@@ -64,3 +64,40 @@ func TestEditBetweenReads(t *testing.T) {
 		t.Fatal(n, err, file)
 	}
 }
+
+func TestBenchmarkRangesAndChangedSample(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"a", "b", "c", "d", "e", "f", "g", "h", "i"} {
+		path := dir + "/" + name
+		if err := os.WriteFile(path, nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Truncate(path, 100_000_000); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r, err := library.Inspect(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := sampleFiles(t.Context(), library.Library{Root: r, Kind: "local"}, Scope{})
+	if err != nil || len(files) != 8 {
+		t.Fatal(len(files), err)
+	}
+	for _, f := range files {
+		if f.length != 64_000_000 {
+			t.Fatal(f.length)
+		}
+	}
+	parent, err := os.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer parent.Close()
+	if err := os.Truncate(dir+"/"+files[0].path, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := trial(t.Context(), int(parent.Fd()), files[:1], 1); !errors.Is(err, errChanged) {
+		t.Fatal(err)
+	}
+}

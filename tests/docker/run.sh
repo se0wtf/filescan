@@ -17,6 +17,8 @@ docker compose run --rm --no-deps check
 client_ids=$(docker compose exec -T server cat /state/filescan.db.token |
   docker compose run --rm --no-deps -T check sh -ec '
     export XDG_CONFIG_HOME=/tmp/config XDG_DATA_HOME=/tmp/data
+    filescan benchmark /fixtures/a | grep -q "3 files"
+    test ! -e /tmp/data/filescan/filescan.db
     read -r FILESCAN_INGEST_TOKEN
     export FILESCAN_INGEST_TOKEN
     filescan connect http://server:8080

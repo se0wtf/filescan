@@ -46,6 +46,8 @@ The default listener is loopback. The web interface has no login. Anyone with ac
 
 ## Scan a filesystem
 
+Run `filescan help` to see required inputs and `filescan scan --help` for options, defaults and examples. A first scan only needs a directory. FileScan assigns the library ID automatically. Use `filescan libraries` to see filesystem libraries on this computer, including disconnected drives and the time of each last completed scan. Select the same `--database` if you keep several catalogs.
+
 Run the CLI on the Linux computer that has the drive mounted. Keep FileScan state and any redirected output outside the sources. A shell can truncate a redirected file before FileScan starts. Use read-only mounts for additional protection.
 
 ```sh
@@ -63,6 +65,14 @@ Run the CLI on the Linux computer that has the drive mounted. Keep FileScan stat
 A terminal shows a human-readable scan summary. Pipe the output or use `--json` to get newline-delimited JSON. The first record gives the library and effective scope. Each following record describes an entry, an exclusion or a retryable error for a file or subtree. For invalid UTF-8 filenames, decode `path_bytes` from base64 to recover the exact relative path. The scan summary gives counts, logical bytes, bytes read and the inventory path. Transfer results follow separately. Treat output without a summary as incomplete. Exit code 4 means there were entry errors. An empty scan emits a warning. A quick scan carries no digest or verification date.
 
 ### Progress and recovery
+
+Interactive scans and resumes use approximate totals from the last error-free snapshot when the root and filters still match. If the latest snapshot is unsuitable, **Discovering** counts eligible files and logical bytes without hashing. This costs an extra directory walk. Add `--no-estimate` to start immediately. Quiet, JSON and redirected runs skip discovery.
+
+Progress uses decimal units (1 MB = 1,000,000 bytes). The recent rate covers up to 30 seconds. The average covers this scan attempt. After five seconds FileScan can show a remaining time based on bytes for full and first hashing scans, or completed files when it may reuse hashes or checkpoints. Large files, changes to the drive and cache effects can make it inaccurate. The ETA excludes finalization and upload.
+
+To compare concurrency on the mounted drive, run `filescan benchmark /mnt/drive-a`. This reads file contents even on network drives. It follows current global exclusions, saved library exclusions and the most recent hidden-file setting. The default skips hidden entries. Use the registered root. The command hashes the same prefixes with BLAKE3 and MD5 in two rounds, first increasing then decreasing worker counts. Each trial reads up to 256 nonempty files, 64 MB per file and 512 MB overall. With eight trials this can read up to 4.096 GB.
+
+The suggestion uses the fewest workers within 5% of the fastest aggregate throughput. Cached reads can overstate sustained throughput. The sample excludes enumeration and catalog work. Failed or unstable samples produce no suggestion. No scan is registered, uploaded or saved. Apply the result manually with `--workers`.
 
 The JSON scope record includes `scan_id` and `library.id`. Save these IDs for the commands below. Each second the CLI reports files processed and content bytes read on standard error. Use `--workers 4` for up to four concurrent hash operations (default 1, maximum 64). Set an aggregate read limit in bytes per second with `--rate 52428800` for 50 MiB/s. Zero means unlimited. Use the same database for all commands.
 
@@ -113,7 +123,7 @@ FILESCAN_INGEST_TOKEN="$(< /private/path/ingest.token)" filescan connect https:/
 - **Local completion** produces a unique, standalone SQLite `.filescan` file with scan settings, timestamps, paths, metadata, evidence and errors. It contains no file contents or stored credentials. Filenames and paths can be sensitive. Keep the directory private and outside all libraries. The catalog retains the incremental baseline independently.
 - **Offline collection** works with `--offline` or without a saved connection. A resumed scan remembers its original directory and offline flag. The next normal connected scan includes outstanding files even when their directories were set with different `--scan-dir` overrides.
 - **Retry** with `filescan upload '/path/from/status.filescan'`. The original drive can stay disconnected. Status lists all pending deliveries with paths, results and retry commands plus the most recent receipt. Keep pending files in place. Acknowledged files stay on disk and are skipped automatically. You may remove those copies after confirming acceptance. Snapshot retention only prunes catalog history.
-- **Output** separates the local `summary` from each `accepted` or `pending` delivery event. Use `--json` for newline-delimited events and `--quiet` to suppress progress and individual entries. Progress goes to standard error. Transfer estimates use acknowledged bytes. Directory traversal has no known total.
+- **Output** separates the local `summary` from each `accepted` or `pending` delivery event. Use `--json` for newline-delimited events and `--quiet` to suppress progress and individual entries. Progress goes to standard error. Transfer estimates use acknowledged bytes. Interactive scan estimates are advisory.
 
 | Exit | Meaning |
 |---|---|
@@ -134,7 +144,7 @@ The server checks the digest and validates the inventory before publishing the s
 
 Configure a named connection on the NAS, register a bucket or prefix, and start a manual metadata scan. FileScan lists current objects and reads selected headers without downloading content. A reliable MD5 plus size gives checksum evidence. Only matching BLAKE3 digests count toward verified coverage.
 
-See [S3 configuration and scanning](docs/s3.md) for credential handling, request costs, rclone metadata and provider limitations. Back up existing catalogs before upgrading. M10 keeps the M9 catalog schema and inventory format.
+See [S3 configuration and scanning](docs/s3.md) for credential handling, request costs, rclone metadata and provider limitations. Back up existing catalogs before upgrading. M11 keeps the M10 catalog schema and inventory format.
 
 ## Find a file on a disconnected drive
 
@@ -179,7 +189,9 @@ path = "/state/filescan.db"
 
 Use absolute root paths, colon-separated in flags and environment variables. Keep them configured for all commands. Output checks reject paths inside protected roots, symlinks in output paths and existing hard-linked destinations. Roots must resolve. Mount sources read-only for filesystem enforcement. Keep application state in a separate private, writable local directory outside monitored storage. Network-mounted SQLite databases are unsupported.
 
-First startup creates a private credential alongside the database with suffix `.token`. It stays out of the web response and database backups. Keep the token file private. The catalog uses WAL, one active writer and up to 32 admitted write requests. Excess writes return HTTP 503. The lock file coordinates backup and offline restore.
+Use `--log-level debug|info|warn|error`, `FILESCAN_LOG_LEVEL` or top-level TOML `log_level` in descending priority. The default is `info`. Operational diagnostics on stderr use readable terminal output and structured JSON when redirected. Usage errors remain plain text. Keep stderr separate from JSON inventory streams.
+
+First startup creates a private credential alongside the database with suffix `.token`. The startup info log gives the resolved file path and connection command. The token stays out of logs, the web response and database backups. Keep the token file private. The catalog uses WAL, one active writer and up to 32 admitted write requests. Excess writes return HTTP 503. The lock file coordinates backup and offline restore.
 
 ## Backup and recovery
 
@@ -207,10 +219,10 @@ make benchmark
 - `make benchmark` runs the [10M-entry SQLite baseline](docs/benchmark-m1.md). Run separately from quick checks. See [M10 measurements](docs/benchmark-m10.md) for the application workload and real-file scanner tests.
 - For a Linux ARM64 smoke test under user-mode emulation run `python3 tests/install.py "$(command -v qemu-aarch64-static)" ./bin/filescan-arm64` after installing the emulator.
 
-See the [M1 report](docs/m1-verification.md), [M2 report](docs/m2-verification.md), [M3 report](docs/m3-verification.md), [M4 report](docs/m4-verification.md), [M5 report](docs/m5-verification.md), [M6 report](docs/m6-verification.md), [M7 report](docs/m7-verification.md), [M8 report](docs/m8-verification.md), [M9 report](docs/m9-verification.md) and [M10 report](docs/m10-verification.md) for results and limitations.
+See the [M1 report](docs/m1-verification.md), [M2 report](docs/m2-verification.md), [M3 report](docs/m3-verification.md), [M4 report](docs/m4-verification.md), [M5 report](docs/m5-verification.md), [M6 report](docs/m6-verification.md), [M7 report](docs/m7-verification.md), [M8 report](docs/m8-verification.md), [M9 report](docs/m9-verification.md), [M10 report](docs/m10-verification.md) and [M11 report](docs/m11-verification.md) for results and limitations.
 
 ## Approved V1 plan
 
 [Proposal and capability scenarios](openspec/changes/filescan-v1/proposal.md) · [Discovery](openspec/changes/filescan-v1/discovery.md) · [Technical design and decisions](openspec/changes/filescan-v1/design.md#decision-records) · [Acceptance plan](openspec/changes/filescan-v1/acceptance.md) · [Milestones](openspec/changes/filescan-v1/tasks.md) · [Glossary](GLOSSARY.md)
 
-Run `openspec validate filescan-v1 --strict` to validate the change structure.
+Run `openspec validate filescan-v1 --strict` and `openspec validate cli-usability --strict` to validate both changes.

@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -23,30 +24,6 @@ import (
 	"github.com/se0wtf/filescan/web"
 )
 
-const usage = `FileScan
-  filescan serve [--listen ADDRESS] [--retention COUNT]
-  filescan scan PATH [--name NAME] [--type local|external|network] [--library UUID]
-                     [--mode quick|incremental|full] [--include-hidden]
-                     [--exclude PATTERN ... | --clear-exclusions]
-                     [--workers N] [--rate BYTES_PER_SECOND] [--yes]
-  filescan connect URL  (hidden prompt or FILESCAN_INGEST_TOKEN)
-  filescan upload FILE
-  filescan status
-  filescan pause|cancel SCAN_ID
-  filescan resume SCAN_ID [--rate BYTES_PER_SECOND] [--workers N] [--yes]
-  filescan history LIBRARY_ID
-  filescan snapshot|changes|pin|unpin SCAN_ID
-  filescan retain LIBRARY_ID COUNT|-1|default
-  filescan disable|enable LIBRARY_ID
-  filescan remove LIBRARY_ID --yes
-  filescan backup FILE
-  filescan restore FILE
-  filescan version
-
-Scan and resume: --offline --quiet --json  (scan also accepts --scan-dir PATH)
-Options after these commands: --config FILE --database FILE --roots PATH[:PATH...]
-Serve defaults to 127.0.0.1:8080. Restore requires a stopped server.`
-
 func main() {
 	syscall.Umask(0077)
 	if err := run(os.Args[1:]); err != nil {
@@ -54,6 +31,13 @@ func main() {
 			fmt.Fprintln(os.Stderr, "filescan:", err)
 		}
 		if errors.Is(err, errUsage) || errors.Is(err, config.ErrArguments) {
+			if len(os.Args) > 1 {
+				for _, c := range commands {
+					if c.name == os.Args[1] {
+						fmt.Fprintf(os.Stderr, "Usage: filescan %s %s\nSee filescan help %s\n", c.name, c.required, c.name)
+					}
+				}
+			}
 			os.Exit(2)
 		}
 		if errors.Is(err, errPending) {
@@ -71,28 +55,48 @@ func main() {
 
 func run(args []string) error {
 	if len(args) == 0 {
-		fmt.Print(usage)
-		return nil
+		return showHelp("")
 	}
 	action, args := args[0], args[1:]
+	for _, arg := range args {
+		if helpFlag(arg) {
+			return showHelp(action)
+		}
+	}
+	switch action {
+	case "version":
+		if len(args) != 0 {
+			return errUsage
+		}
+	case "help", "-h", "-help", "--help":
+		if len(args) > 1 {
+			return errUsage
+		}
+	case "serve", "libraries", "status":
+	default:
+		if len(args) == 0 || args[0] == "" || strings.HasPrefix(args[0], "-") {
+			return errUsage
+		}
+	}
 	var path string
 	switch action {
-	case "help", "-h", "--help":
-		fmt.Print(usage)
-		return nil
-	case "retain", "enable", "disable", "remove", "status", "resume", "cancel", "pause", "snapshot", "changes", "history", "pin", "unpin":
+	case "help", "-h", "-help", "--help":
+		if len(args) == 0 {
+			return showHelp("")
+		}
+		return showHelp(args[0])
+	case "benchmark":
+		return benchmark(args)
+	case "libraries", "retain", "enable", "disable", "remove", "status", "resume", "cancel", "pause", "snapshot", "changes", "history", "pin", "unpin":
 		return manage(action, args)
 	case "connect", "upload":
 		return remote(action, args)
 	case "scan":
 		return runScan(args)
 	case "version":
-		fmt.Printf("FileScan M10 (inventory format %d)\n", catalog.InventoryVersion)
+		fmt.Printf("FileScan M11 (inventory format %d)\n", catalog.InventoryVersion)
 		return nil
 	case "backup", "restore":
-		if len(args) < 1 {
-			return errUsage
-		}
 		var err error
 		path, err = filepath.Abs(args[0])
 		if err != nil {
@@ -126,6 +130,12 @@ func run(args []string) error {
 	defer app.store.Close()
 	defer app.comparisons.Close()
 	defer app.explorer.Close()
+	if err = checkStreams(c.Roots, nil, app.store); err != nil {
+		return err
+	}
+	log := logger(c, "serve")
+	log.Debug().Msg("catalog ready")
+	log.Info().Str("token_file", c.Database+".token").Msg("Ingest token ready. Run filescan connect URL on the client and enter it at the hidden prompt.")
 	srv := http.Server{Handler: app.handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

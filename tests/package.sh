@@ -27,6 +27,7 @@ cleanup() {
 }
 trap cleanup EXIT
 docker compose up --wait --build
+docker compose logs --no-log-prefix filescan | grep -q /state/filescan.db.token
 run() { docker compose exec -T filescan "$@"; }
 run sh -ec '
   test "$(id -u)" -eq 65532

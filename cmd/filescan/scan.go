@@ -49,6 +49,24 @@ func safeStream(stream *os.File, roots []library.Root, store *catalog.Store) boo
 	return store == nil || store.CheckDestination(name) == nil
 }
 
+// Include configured sources even before their first registration.
+func checkStreams(paths []string, roots []library.Root, store *catalog.Store) error {
+	for _, p := range paths {
+		r, err := library.Inspect(p)
+		if err != nil {
+			return err
+		}
+		roots = append(roots, r)
+	}
+	if !safeStream(os.Stderr, roots, store) {
+		return errUnsafeStderr
+	}
+	if !safeStream(os.Stdout, roots, store) {
+		return errors.New("unsafe output destination")
+	}
+	return nil
+}
+
 func runScan(args []string) error {
 	if len(args) == 0 || args[0] == "" {
 		return errUsage
@@ -63,8 +81,9 @@ func runScan(args []string) error {
 	}
 	request := library.Library{Root: root}
 	var scope scanner.Scope
-	var clear, yes bool
+	var clear, yes, noEstimate bool
 	c, err := config.LoadFlags(args[1:], func(flags *flag.FlagSet) {
+		flags.BoolVar(&noEstimate, "no-estimate", false, "skip estimates")
 		flags.BoolVar(&yes, "yes", false, "confirm empty replacement")
 		flags.IntVar(&scope.Workers, "workers", 1, "hash workers")
 		flags.Int64Var(&scope.Rate, "rate", 0, "read limit in bytes per second")
@@ -82,18 +101,12 @@ func runScan(args []string) error {
 	if err != nil {
 		return err
 	}
-	for _, p := range c.Roots {
-		r, err := library.Inspect(p)
-		if err != nil {
-			return err
-		}
-		roots = append(roots, r)
-	}
-	if !safeStream(os.Stderr, roots, nil) {
-		return errUnsafeStderr
+	c.NoEstimate = noEstimate
+	if err = checkStreams(c.Roots, roots, nil); err != nil {
+		return err
 	}
 	if scope.Workers == 0 {
-		return errors.New("expected at least one worker")
+		return errors.New("--workers must be between 1 and 64. See filescan help scan")
 	}
 	if clear {
 		if request.Exclusions != nil {
@@ -110,7 +123,7 @@ func runScan(args []string) error {
 		kind = "local"
 	}
 	if _, err = scope.Resolve(kind); err != nil {
-		return err
+		return fmt.Errorf("%w. See filescan help scan", err)
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -153,18 +166,36 @@ func execute(parent context.Context, store *catalog.Store, job *catalog.Job, kee
 	interactive := !c.JSON && term.IsTerminal(int(os.Stdout.Fd()))
 	if !c.Quiet {
 		if interactive {
-			fmt.Printf("Scanning %q (%s)\n", job.Library.Name, job.ID)
+			fmt.Printf("Scanning %q (%s) · %s · workers %d\n", job.Library.Name, job.ID, job.Mode, job.Workers)
 		} else if err := output.Encode(job.Header); err != nil {
 			return err
 		}
 	}
+	var e estimate
+	if interactive && term.IsTerminal(int(os.Stderr.Fd())) && !c.Quiet && !c.NoEstimate {
+		var err error
+		e, err = plan(parent, store, job)
+		if err != nil {
+			return err
+		}
+	}
+	op := "scan"
+	if job.Resumed() {
+		op = "resume"
+	}
+	log := logger(c, op)
+	log.Debug().Int("workers", job.Workers).Str("mode", job.Mode).Msg("scan started")
 	started := time.Now()
+	e.start = started
+	e.recent = []observation{{at: started}}
 	ctx, cancel := context.WithCancelCause(parent)
 	var progress scanner.Progress
 	done := make(chan struct{})
+	finishedScan := make(chan struct{})
 	defer func() { cancel(nil); <-done }()
 	go func() {
 		defer close(done)
+		finalizing := finishedScan
 		control := time.NewTicker(200 * time.Millisecond)
 		report := time.NewTicker(time.Second)
 		defer control.Stop()
@@ -178,6 +209,12 @@ func execute(parent context.Context, store *catalog.Store, job *catalog.Job, kee
 					cancel(err)
 					return
 				}
+			case <-finalizing:
+				report.Stop()
+				if interactive && !c.Quiet {
+					fmt.Fprintln(os.Stderr, "\nFinalizing inventory…")
+				}
+				finalizing = nil
 			case <-report.C:
 				if c.Quiet {
 					continue
@@ -185,7 +222,7 @@ func execute(parent context.Context, store *catalog.Store, job *catalog.Job, kee
 				bytes := progress.BytesRead.Load()
 				speed := uint64(float64(bytes) / time.Since(started).Seconds())
 				if interactive {
-					fmt.Fprintf(os.Stderr, "%d files, %d errors, %d bytes read, %d B/s\n", progress.Files.Load(), progress.Errors.Load(), bytes, speed)
+					display(e.line(observation{time.Now(), uint64(progress.Files.Load()), bytes}, progress.Errors.Load(), terminalWidth()))
 				} else {
 					json.NewEncoder(os.Stderr).Encode(map[string]any{"type": "progress", "scan_id": job.ID, "files": progress.Files.Load(), "errors": progress.Errors.Load(), "bytes_read": bytes, "bytes_per_second": speed})
 				}
@@ -202,10 +239,18 @@ func execute(parent context.Context, store *catalog.Store, job *catalog.Job, kee
 		return output.Encode(record)
 	})
 	if err != nil {
+		if !errors.Is(err, context.Canceled) {
+			log.Error().Msg("scan interrupted before publication")
+		}
 		return errors.Join(err, job.Flush())
 	}
+	select {
+	case finishedScan <- struct{}{}:
+	case <-ctx.Done():
+		return errors.Join(context.Cause(ctx), job.Flush())
+	}
 	if summary.Files == 0 {
-		fmt.Fprintln(os.Stderr, "No eligible files found. Check the mount and scan filters.")
+		log.Warn().Msg("No eligible files found. Check the mount and scan filters.")
 	}
 	delivery, err := job.Finalize(ctx, summary, keep, yes)
 	cancel(nil)
@@ -214,7 +259,7 @@ func execute(parent context.Context, store *catalog.Store, job *catalog.Job, kee
 		return err
 	}
 	if interactive {
-		fmt.Printf("Completed %d files, %d errors, %d bytes read. Queued inventory %q\n", summary.Files, summary.Errors, summary.BytesRead, delivery.Path)
+		fmt.Printf("Completed %d files, %d errors, %s read. Queued inventory %q\n", summary.Files, summary.Errors, units(summary.BytesRead, false), delivery.Path)
 	} else if err = output.Encode(struct {
 		Type  string `json:"type"`
 		ID    string `json:"scan_id"`
@@ -224,6 +269,7 @@ func execute(parent context.Context, store *catalog.Store, job *catalog.Job, kee
 	}{"summary", job.ID, delivery.Path, transferEvent(delivery).Retry, summary}); err != nil {
 		return err
 	}
+	log.Debug().Int64("errors", summary.Errors).Int64("files", summary.Files).Dur("elapsed", time.Since(started)).Msg("inventory ready")
 	if !c.Offline && !job.Offline {
 		if err = deliver(parent, store, c, nil); err != nil {
 			return err
