@@ -49,7 +49,17 @@ export const test = base.extend<{ home: string; app: Page }>({
         }),
       ]);
       const issues = audit(page);
-      await page.goto(line.trim().split(" ").at(-1)!);
+      // Tests can seed the catalog and reload immediately. Let both initial
+      // reads finish so that reload cannot cancel responses under audit.
+      await Promise.all([
+        page
+          .waitForResponse(
+            (r) => new URL(r.url()).pathname === "/api/v1/overview",
+          )
+          .then((r) => r.finished()),
+        page.waitForResponse("**/api/v1/settings").then((r) => r.finished()),
+        page.goto(line.trim().split(" ").at(-1)!),
+      ]);
       await use(page);
       expect(issues).toEqual([]);
     } finally {
