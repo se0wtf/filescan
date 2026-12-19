@@ -6,7 +6,6 @@ import os
 from pathlib import Path
 import shutil
 import resource
-import sqlite3
 import subprocess
 import tempfile
 import threading
@@ -32,6 +31,10 @@ def low_space(root):
 
 
 def seed(root, db, rows):
+    # SQLite caches its temporary directory at initialization. Import only
+    # after main has selected the disposable directory on the catalog disk.
+    import sqlite3
+
     # Derive headers and identities from real scans. Only the two synthetic
     # snapshots below bypass ingestion. No input database path is accepted.
     start = clock()
