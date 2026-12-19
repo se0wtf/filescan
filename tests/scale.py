@@ -21,6 +21,16 @@ def log(**fields):
     print(json.dumps(fields), flush=True)
 
 
+def low_space(root):
+    # Check physical free space as we go. Logical file lengths overestimate
+    # consumption on compressed volumes. Leave room to shut down cleanly.
+    available = shutil.disk_usage(root).free
+    if available < 1 << 30:
+        log(failure="low disk space", available_bytes=available)
+        return True
+    return False
+
+
 def seed(root, db, rows):
     # Derive headers and identities from real scans. Only the two synthetic
     # snapshots below bypass ingestion. No input database path is accepted.
@@ -33,6 +43,7 @@ def seed(root, db, rows):
                        env={"HOME": str(root), "FILESCAN_DATABASE": str(db)},
                        stdout=subprocess.DEVNULL, check=True)
     conn = sqlite3.connect(db)
+    conn.set_progress_handler(lambda: int(low_space(root)), 1000000)
     try:
         # Bulk load in path order and rebuild the original indexes verbatim.
         # These settings are confined to the disposable generator connection.
@@ -88,6 +99,8 @@ def seed(root, db, rows):
         tables = db.stat().st_size
         for name, ddl in indexes:
             conn.execute(ddl)
+            if rows >= 10000000:
+                log(index=name, elapsed=clock()-start, db=db.stat().st_size)
         conn.execute("PRAGMA journal_mode=WAL")
         log(rows=rows, seed=83, generate_s=load, rows_s=rows/load,
             index_s=clock()-start-load, tables=tables, indexes=db.stat().st_size-tables,
@@ -111,6 +124,9 @@ def exercise(root, db, rows, repeats):
 
     def sample():
         while not done.is_set():
+            if low_space(root):
+                proc.terminate()
+                return
             try:
                 status = Path(f"/proc/{proc.pid}/status").read_text()
                 for line in status.splitlines():
@@ -224,14 +240,6 @@ if __name__ == "__main__":
     opts = parser.parse_args()
     if opts.runs < 1:
         parser.error("--runs must be positive")
-    # Observed on the 100K fixture. This is a disk check for this generator,
-    # never a cap on libraries or snapshots in FileScan.
-    available = shutil.disk_usage("bin").free
-    estimated = math.ceil((120438784 + 139996431) * opts.rows / 100000)
-    if available < estimated:
-        log(rows=opts.rows, estimated_bytes=estimated, available_bytes=available,
-            failure="insufficient space for catalog plus comparison")
-        raise SystemExit(1)
     with tempfile.TemporaryDirectory(dir="bin") as tmp:
         root = Path(tmp).resolve()
         os.environ["SQLITE_TMPDIR"] = str(root)
