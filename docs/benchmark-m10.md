@@ -91,4 +91,18 @@ The [retry](m10/50m.jsonl) used the corrected generator at `7e66836`. Loading to
 
 The entry count was 50,000,000. I interrupted a supplemental `PRAGMA quick_check` after more than an hour, so there is no full integrity result for the resumed fixture. A read-ahead helper used during that check stopped before API measurements. The [query plans](m10/plans.txt) matched the smaller runs. For this host, `chattr +c` on the disposable Btrfs directory enabled compression for newly created scratch files before the service started. For reproduction on a larger disk the command above runs all phases together without a manual resume.
 
-The server started in 22.7 ms. The dashboard, search, folder and detail routes took 9.4, 37.2, 9.4 and 1.4 ms respectively on first use and 1.7, 7.1, 16.4 and 2.2 ms at warm p95. The stress run had fewer competing tasks than the smaller runs. Searches during ingestion took 8.5 and 10.1 ms. The two scans emitted progress at 1.000–1.003 s intervals. The full comparison is still running.
+The server started in 22.7 ms. The dashboard, search, folder and detail routes took 9.4, 37.2, 9.4 and 1.4 ms respectively on first use and 1.7, 7.1, 16.4 and 2.2 ms at warm p95. The stress run had fewer competing tasks than the smaller runs. Searches during ingestion took 8.5 and 10.1 ms. The two scans emitted progress at 1.000–1.003 s intervals. The full comparison took **3 h 06 min 19 s**. It returned the expected 20,000,000 verified contents, 2,500,000 missing contents and 2,500,000 modified paths. The missing list took 2,316 ms on first use and 1,211 ms at warm p95 over 30 requests. This exceeds the one-second target used for 1M and 10M. The 50M dataset is a stress case.
+
+| Phase | Seconds |
+|---|---:|
+| Read snapshots | 3,034.5 |
+| Build scratch indexes | 1,445.4 |
+| Match evidence | 3,817.5 |
+| Assign copies | 2,080.9 |
+| Summarize | 801.0 |
+
+Peak server RSS was 68,388 KiB, scratch reached 74,221,731,103 logical bytes and the WAL reached 630,392 bytes. The catalog and scratch together required about 134.7 GB of logical space for a single comparison. Plan for additional headroom without relying on compression.
+
+## What the measurements establish
+
+On this VM the measured routes met the warm latency targets through 10M indexed entries. The 50M run established correct counts for the generated overlap and a slower missing list. The largest costs were matching evidence and reading snapshots. The file list still computes filtered totals for every page. These observations cover the generated workload and do not establish an entry limit, a supported library count or a guarantee for a particular NAS.

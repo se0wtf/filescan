@@ -71,3 +71,11 @@
 {"scan": 0, "intervals": [1.0, 1.0, 1.0, 1.0, 1.003]}
 {"during_scan_search_ms": 10.097788996063173, "phase": "reading"}
 {"scan": 1, "intervals": [1.0, 1.0, 1.0, 1.0, 1.0]}
+{"phase": "indexing", "elapsed": 3034.522339396004, "processed": 50000000, "server_kib": 41304, "scratch": 29336403968, "wal": 630392}
+{"phase": "matching", "elapsed": 4479.952818457998, "processed": 50000000, "server_kib": 68388, "scratch": 57382132503, "wal": 630392}
+{"phase": "assigning", "elapsed": 8297.426227081014, "processed": 50000000, "server_kib": 68388, "scratch": 57382132503, "wal": 630392}
+{"phase": "summarizing", "elapsed": 10378.364982458996, "processed": 50000000, "server_kib": 68388, "scratch": 74221731103, "wal": 630392}
+{"phase": "complete", "elapsed": 11179.358675148018, "processed": 50000000, "server_kib": 68388, "scratch": 74221731103, "wal": 630392}
+{"compare_s": 11179.358784284006, "verified": {"count": 20000000, "bytes": 81920000000}, "missing": {"count": 2500000, "bytes": 10240000000}, "modified": {"count": 2500000, "bytes": 10240000000}}
+{"route": "filter", "cold_ms": 2316.112, "warm_p95_ms": 1211.0, "runs": 30}
+{"server_kib": 68388, "scratch": 74221731103, "wal": 630392}

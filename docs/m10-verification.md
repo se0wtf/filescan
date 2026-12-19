@@ -2,7 +2,9 @@
 
 The packaged code is `d53f58a378f5b8fb0f847417909e7b857d63df50` with browser fixture synchronization in `086e92d`, based on merged M9 `a8e6a75`. See the [installation and recovery guide](install.md), [scale measurements](benchmark-m10.md) and [approved acceptance criteria](../openspec/changes/filescan-v1/acceptance.md). Catalog schema 6 and inventory format 1 are unchanged.
 
-The release checks are incomplete. The 50M comparison, real Safari and a confirmed SSD reference host remain open. No live provider or personal files were used. This report covers local execution. Hosted Actions and production deployment were outside this run.
+All four synthetic sizes returned the expected counts. The 50M stress run took 3 h 06 min 19 s, with a warm p95 of 1.21 s for the missing list. At 1M and 10M this took 81 ms and 234 ms respectively. The [stress report](benchmark-m10.md#50m-stress-run) covers the resumed fixture and interrupted supplemental SQLite check.
+
+**Release qualification remains open** for a real Safari smoke test and a repeat on a confirmed local SSD reference host. No live provider or personal files were used. This report covers local execution. Hosted Actions and production deployment were outside this run.
 
 ## Environment
 
@@ -56,7 +58,6 @@ Both archives contain the tested executable, `Dockerfile`, `compose.yaml`, `.doc
 The native update check started M9, created a retained history and pin, began an authenticated upload and backed up after the first 512 bytes. It committed the remaining bytes before restarting on M10. The upgraded service kept the token, settings, pinned history and completed upload. The restored backup kept the original committed history and excluded the unfinished upload. Attempts to restore while serving, restore a truncated database or apply schema version 999 were rejected. The offline failures left the original bytes intact. Tests checked generated secrets against process output, HTTP responses, inventory and backup bytes.
 
 ## Browser matrix and diagnostics
-
 
 The final build, Go formatting, vet, Prettier, TypeScript and strict OpenSpec validation passed. The uncached [race run](m10/race.txt) passed 26 tests in ten packages including the strace check. No individual test was skipped. The embedded web package has no Go tests. [Nine native integration scripts and two frontend tests](m10/native.txt) passed, as did [six emulated ARM64 scripts](m10/arm64.txt), the packaged Compose check, ARM64 container smoke and cross-version upgrade. Both [Docker browser runs](m10/docker.txt) passed, taking 22.1 s initially and 19.0 s after restoration.
 
