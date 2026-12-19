@@ -1,0 +1,4 @@
+{"mode": "full", "files": 10000, "size": 4096, "seconds": 34.993327069998486, "files_s": 285.76876899977583, "mib_s": 1.1162842539053743, "child_high_water_kib": 32088}
+{"mode": "incremental", "files": 10000, "size": 4096, "seconds": 11.034718450013315, "files_s": 906.2306433371604, "mib_s": 0.0, "child_high_water_kib": 32928}
+{"mode": "full", "files": 1, "size": 1073741824, "seconds": 9.317755291005597, "files_s": 0.10732198568954662, "mib_s": 109.89771334609574, "child_high_water_kib": 32928}
+{"mode": "incremental", "files": 1, "size": 1073741824, "seconds": 0.4532404619967565, "files_s": 2.2063343497499925, "mib_s": 0.0, "child_high_water_kib": 32928}

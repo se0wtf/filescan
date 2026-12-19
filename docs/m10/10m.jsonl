@@ -1,0 +1,29 @@
+{"side": 1, "loaded": 1000000, "elapsed": 17.664352441002848}
+{"side": 1, "loaded": 2000000, "elapsed": 36.51195221798844}
+{"side": 1, "loaded": 3000000, "elapsed": 57.86079823799082}
+{"side": 1, "loaded": 4000000, "elapsed": 80.79362465898157}
+{"side": 1, "loaded": 5000000, "elapsed": 104.4460094459937}
+{"side": 2, "loaded": 1000000, "elapsed": 149.70806855798583}
+{"side": 2, "loaded": 2000000, "elapsed": 185.25390211999184}
+{"side": 2, "loaded": 3000000, "elapsed": 216.54461952799466}
+{"side": 2, "loaded": 4000000, "elapsed": 247.35279482699116}
+{"side": 2, "loaded": 5000000, "elapsed": 277.66211870798725}
+{"rows": 10000000, "seed": 83, "generate_s": 277.6622041789815, "rows_s": 36014.984572959685, "index_s": 646.330186873005, "tables": 6599327744, "indexes": 5450117120, "db": 12049444864, "sqlite": "3.40.1"}
+{"startup_ms": 23.035203019389883}
+{"route": "dashboard", "cold_ms": 65.547, "warm_p95_ms": 22.286, "runs": 30}
+{"route": "search", "cold_ms": 665.485, "warm_p95_ms": 33.65, "runs": 30}
+{"route": "folder", "cold_ms": 38.372, "warm_p95_ms": 30.829, "runs": 30}
+{"route": "file", "cold_ms": 2.093, "warm_p95_ms": 4.975, "runs": 30}
+{"phase": "reading", "elapsed": 0.012007900018943474, "processed": 7, "server_kib": 26904, "scratch": 0, "wal": 32}
+{"during_scan_search_ms": 19.619165017502382, "phase": "reading"}
+{"scan": 0, "intervals": [0.999, 1.005, 0.995, 1.0, 1.0]}
+{"during_scan_search_ms": 8.582754002418369, "phase": "reading"}
+{"scan": 1, "intervals": [0.999, 1.0, 1.0, 1.0, 1.0]}
+{"phase": "indexing", "elapsed": 949.9516504229978, "processed": 10000000, "server_kib": 44460, "scratch": 5870696959, "wal": 609792}
+{"phase": "matching", "elapsed": 1408.4228673170146, "processed": 10000000, "server_kib": 44764, "scratch": 11441123787, "wal": 609792}
+{"phase": "assigning", "elapsed": 2064.479777910019, "processed": 10000000, "server_kib": 44888, "scratch": 11441123787, "wal": 609792}
+{"phase": "summarizing", "elapsed": 2436.423784405022, "processed": 10000000, "server_kib": 55128, "scratch": 14723438842, "wal": 609792}
+{"phase": "complete", "elapsed": 2553.8389604240074, "processed": 10000000, "server_kib": 55128, "scratch": 14723438842, "wal": 609792}
+{"compare_s": 2553.839043221, "verified": {"count": 4000000, "bytes": 16384000000}, "missing": {"count": 500000, "bytes": 2048000000}, "modified": {"count": 500000, "bytes": 2048000000}}
+{"route": "filter", "cold_ms": 249.55, "warm_p95_ms": 233.974, "runs": 30}
+{"server_kib": 55128, "scratch": 14723438842, "wal": 609792}

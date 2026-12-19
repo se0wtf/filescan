@@ -1,6 +1,6 @@
 # FileScan
 
-FileScan helps locate files on disconnected drives and verify migrations to a NAS. **M9 adds [web comparisons](docs/web.md#compare-drives-with-the-nas) with separate lists for confirmed losses and unresolved paths.** The CLI scans drives locally and uploads completed inventories. The server indexes configured folders and S3-compatible storage, stores differential snapshots in SQLite and compares groups of libraries.
+FileScan helps locate files on disconnected drives and verify migrations to a NAS. [Web comparisons](docs/web.md#compare-drives-with-the-nas) separate confirmed losses from unresolved paths. The CLI scans drives locally and uploads completed inventories. The server indexes configured folders and S3-compatible storage, stores differential snapshots in SQLite and compares groups of libraries.
 
 ## Download a Linux build
 
@@ -19,7 +19,17 @@ tar -xzf filescan-linux-amd64.tar.gz
 ./filescan serve
 ```
 
-The executable includes the web UI. The workflow runs on pushes, pull requests and manual dispatches. It uploads both builds after `make check arm64` and the ARM64 installation, scanner, transfer, comparison, exploration and S3 tests pass.
+The executable includes the web UI. The archive also includes the [installation and recovery guide](docs/install.md), Dockerfile and Compose configuration. For a container install, set `FILESCAN_SOURCE` to an existing absolute path on the Docker host. It must be readable by UID 65532.
+
+```sh
+# In the extracted directory, put the path in .env to persist it across updates.
+printf '%s\n' 'FILESCAN_SOURCE=/mnt/photos' > .env
+docker compose -p filescan up --build --wait
+```
+
+Open [the local dashboard](http://127.0.0.1:8080) and select **/source** when adding a server folder. The source mount is read-only. The database and ingest token persist in the local `filescan_state` volume. The service has no login. Keep it private.
+
+The workflow runs on pushes, pull requests and manual dispatches. Both archives come from the same build used for native, Compose and ARM64 tests. See [M10 release verification](docs/m10-verification.md) for environments tested, results and remaining gaps.
 
 ## Build locally
 
@@ -124,7 +134,7 @@ The server checks the digest and validates the inventory before publishing the s
 
 Configure a named connection on the NAS, register a bucket or prefix, and start a manual metadata scan. FileScan lists current objects and reads selected headers without downloading content. A reliable MD5 plus size gives checksum evidence. Only matching BLAKE3 digests count toward verified coverage.
 
-See [S3 configuration and scanning](docs/s3.md) for credential handling, request costs, rclone metadata and provider limitations. Back up existing catalogs before upgrading. M9 keeps the M8 catalog schema and inventory format.
+See [S3 configuration and scanning](docs/s3.md) for credential handling, request costs, rclone metadata and provider limitations. Back up existing catalogs before upgrading. M10 keeps the M9 catalog schema and inventory format.
 
 ## Find a file on a disconnected drive
 
@@ -185,18 +195,19 @@ Use a new backup path. The export can run while serving. Restore validates the s
 
 ```sh
 cd web && npx playwright install chromium && cd ..
-make check
+make check release-test
 make benchmark
 ```
 
 - `make lint` checks Go formatting, vet, frontend formatting and TypeScript.
+- `make package` builds both Linux archives under `bin/`. `make release-test` also extracts the host archive and checks installation, recreation and recovery on an isolated Compose network. On AMD64 with static QEMU, `sh tests/arm-image.sh` exercises the ARM64 image.
 - `make test` runs Go race tests, packaged CLI installation, scan, recovery, offline delivery, HTTP fault, comparison, exploration and S3 request tests, and React component tests. Run as a non-root user for permission tests. Install `strace` to include the scanner syscall check.
 - `make e2e` launches the actual binary on an ephemeral loopback port with an empty executable search path. Playwright checks desktop and phone layouts, accessibility, themes, retention, scan controls, resumable import, browsing and historical search.
 - `make docker-test` generates three fixture trees in temporary Docker volumes, validates independent SHA-256 expectations, detects a deliberate control mutation, audits S3 requests against a disposable service and verifies scans on read-only mounts, remount confirmation, authenticated catch-up, disconnected browsing and search, NAS comparison, service startup, backup, restore and restart. The test image runs as a non-root user on an internal network without host source mounts. Playwright on the Linux host reaches the server through its private Docker bridge address to scan the NAS and compare two disconnected drives against it before and after restoring the service.
-- `make benchmark` runs the [10M-entry SQLite baseline](docs/benchmark-m1.md). Run separately from quick checks.
+- `make benchmark` runs the [10M-entry SQLite baseline](docs/benchmark-m1.md). Run separately from quick checks. See [M10 measurements](docs/benchmark-m10.md) for the application workload and real-file scanner tests.
 - For a Linux ARM64 smoke test under user-mode emulation run `python3 tests/install.py "$(command -v qemu-aarch64-static)" ./bin/filescan-arm64` after installing the emulator.
 
-See the [M1 report](docs/m1-verification.md), [M2 report](docs/m2-verification.md), [M3 report](docs/m3-verification.md), [M4 report](docs/m4-verification.md), [M5 report](docs/m5-verification.md), [M6 report](docs/m6-verification.md), [M7 report](docs/m7-verification.md), [M8 report](docs/m8-verification.md) and [M9 report](docs/m9-verification.md) for results and limitations.
+See the [M1 report](docs/m1-verification.md), [M2 report](docs/m2-verification.md), [M3 report](docs/m3-verification.md), [M4 report](docs/m4-verification.md), [M5 report](docs/m5-verification.md), [M6 report](docs/m6-verification.md), [M7 report](docs/m7-verification.md), [M8 report](docs/m8-verification.md), [M9 report](docs/m9-verification.md) and [M10 report](docs/m10-verification.md) for results and limitations.
 
 ## Approved V1 plan
 

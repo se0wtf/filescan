@@ -1,0 +1,26 @@
+    plans_test.go:31: filename SEARCH t USING PRIMARY KEY (gram=?)
+    plans_test.go:31: filename SEARCH e USING INTEGER PRIMARY KEY (rowid=?)
+    plans_test.go:31: filename SEARCH l USING PRIMARY KEY (id=?)
+    plans_test.go:31: filename SEARCH v USING INDEX live_version (library=? AND path=? AND start=?)
+    plans_test.go:31: filename SEARCH s USING INDEX snapshot_order (library=? AND seq=? AND rowid=?)
+    plans_test.go:31: filename CORRELATED SCALAR SUBQUERY 2
+    plans_test.go:31: filename SEARCH snapshots USING COVERING INDEX snapshot_order (library=?)
+    plans_test.go:31: filename REUSE SUBQUERY 2
+    plans_test.go:31: filename SEARCH p USING PRIMARY KEY (library=? AND path=? AND start<?) LEFT-JOIN
+    plans_test.go:31: filename CORRELATED SCALAR SUBQUERY 1
+    plans_test.go:31: filename SEARCH snapshots USING COVERING INDEX snapshot_order (library=?)
+    plans_test.go:31: digest SEARCH p USING INDEX blake3_lookup (<expr>=?)
+    plans_test.go:31: digest SEARCH v USING INDEX live_version (library=? AND path=?)
+    plans_test.go:31: digest SEARCH e USING COVERING INDEX entry_version (library=? AND path=? AND start=?)
+    plans_test.go:31: digest SEARCH l USING PRIMARY KEY (id=?)
+    plans_test.go:31: digest SEARCH s USING INDEX snapshot_order (library=? AND seq=? AND rowid=?)
+    plans_test.go:31: digest CORRELATED SCALAR SUBQUERY 2
+    plans_test.go:31: digest SEARCH snapshots USING COVERING INDEX snapshot_order (library=?)
+    plans_test.go:31: digest REUSE SUBQUERY 2
+    plans_test.go:31: digest CORRELATED SCALAR SUBQUERY 1
+    plans_test.go:31: digest SEARCH snapshots USING COVERING INDEX snapshot_order (library=?)
+    plans_test.go:31: digest USE TEMP B-TREE FOR ORDER BY
+    plans_test.go:31: folder SEARCH s USING INDEX snapshot_id (id=?)
+    plans_test.go:31: folder SEARCH v USING PRIMARY KEY (library=? AND path>? AND path<?)
+    plans_test.go:31: folder SEARCH e USING INDEX entry_version (library=? AND path=? AND start=?)
+    plans_test.go:31: folder USE TEMP B-TREE FOR GROUP BY

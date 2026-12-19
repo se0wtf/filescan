@@ -1,0 +1,19 @@
+{"rows": 1000000, "seed": 83, "generate_s": 16.45654518000083, "rows_s": 60766.095742578545, "index_s": 22.13621909500216, "tables": 660541440, "indexes": 544006144, "db": 1204547584, "sqlite": "3.40.1"}
+{"startup_ms": 35.92530800960958}
+{"route": "dashboard", "cold_ms": 15.216, "warm_p95_ms": 26.509, "runs": 30}
+{"route": "search", "cold_ms": 851.747, "warm_p95_ms": 18.538, "runs": 30}
+{"route": "folder", "cold_ms": 86.798, "warm_p95_ms": 38.67, "runs": 30}
+{"route": "file", "cold_ms": 2.048, "warm_p95_ms": 2.704, "runs": 30}
+{"phase": "reading", "elapsed": 0.005744691996369511, "processed": 0, "server_kib": 24820, "scratch": 0, "wal": 32}
+{"during_scan_search_ms": 56.5292950195726, "phase": "reading"}
+{"scan": 0, "intervals": [1.0, 1.001, 0.999, 1.005, 1.0]}
+{"during_scan_search_ms": 200.92256399220787, "phase": "reading"}
+{"scan": 1, "intervals": [0.999, 1.0, 1.003, 1.0, 0.996]}
+{"phase": "indexing", "elapsed": 142.85979341101483, "processed": 1000000, "server_kib": 39276, "scratch": 584437760, "wal": 333752}
+{"phase": "matching", "elapsed": 178.68242248299066, "processed": 1000000, "server_kib": 40908, "scratch": 1132811592, "wal": 333752}
+{"phase": "assigning", "elapsed": 347.81954442101414, "processed": 1000000, "server_kib": 40908, "scratch": 1132811592, "wal": 333752}
+{"phase": "summarizing", "elapsed": 463.8574944479915, "processed": 1000000, "server_kib": 53228, "scratch": 1450549873, "wal": 333752}
+{"phase": "complete", "elapsed": 495.20553584001027, "processed": 1000000, "server_kib": 53228, "scratch": 1450549873, "wal": 333752}
+{"compare_s": 495.20561756400275, "verified": {"count": 400000, "bytes": 1638400000}, "missing": {"count": 50000, "bytes": 204800000}, "modified": {"count": 50000, "bytes": 204800000}}
+{"route": "filter", "cold_ms": 3700.011, "warm_p95_ms": 4696.38, "runs": 30}
+{"server_kib": 53228, "scratch": 1450549873, "wal": 333752}

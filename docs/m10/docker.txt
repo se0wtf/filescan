@@ -1,0 +1,12 @@
+--- PASS: TestS3RequestAudit (0.14s)
+Control mutation detected
+Verified 11 files on read-only sources, metadata scans and remount confirmation
+Verified reuse, pinned history, disable and removal with read-only mounts
+Verified authenticated offline catch-up across two read-only drives
+Verified M6 browsing and search after disconnecting both drives
+Verified A7 from two disconnected drives and a read-only NAS
+  1 passed (22.1s)
+Verified 11 files on read-only sources, metadata scans and remount confirmation
+Verified reuse, pinned history, disable and removal with read-only mounts
+  1 passed (19.0s)
+Verified source names, types, permissions, ownership, sizes, mtimes, link targets and SHA-256 after restart
