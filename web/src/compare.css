@@ -1,0 +1,232 @@
+.comparison {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  overflow-wrap: anywhere;
+}
+.split {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+.comparison small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 450;
+}
+.pick {
+  border-top: 1px solid var(--line);
+  padding-block: 12px;
+}
+.pick label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+}
+.pick input {
+  flex: none;
+}
+.pick select,
+.scope {
+  margin-top: 12px;
+}
+.run {
+  align-items: flex-end;
+}
+.run p {
+  flex: 1 1 200px;
+  color: var(--muted);
+  font-size: 13px;
+  padding-block: 8px;
+}
+.comparison label select {
+  display: block;
+  margin-top: 4px;
+}
+.comparison summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 550;
+}
+.comparison .verified {
+  color: var(--accent);
+}
+.comparison .incomplete {
+  color: var(--danger);
+}
+.comparison .inconclusive {
+  color: var(--warning);
+}
+@media (max-width: 720px) {
+  .split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .run button,
+  .run label {
+    width: 100%;
+  }
+}
+@media (max-width: 355px) {
+  aside nav {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+.comparison [aria-pressed="true"] {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--mint);
+}
+.coverage {
+  display: grid;
+  gap: 6px;
+  padding: 18px 22px;
+}
+.coverage strong {
+  font-size: 21px;
+  font-variant-numeric: tabular-nums;
+}
+.coverage .split {
+  margin-bottom: 6px;
+}
+.uncertainty {
+  color: var(--warning);
+  font-weight: 550;
+}
+.reportFilters {
+  display: grid;
+  grid-template-columns:
+    minmax(0, 1.65fr) minmax(0, 1.1fr) minmax(0, 1fr)
+    minmax(0, 0.8fr) auto;
+  align-items: end;
+  gap: 10px;
+}
+.reportFilters input {
+  display: block;
+  margin-top: 4px;
+}
+.reviewActions {
+  gap: 20px;
+  min-height: 38px;
+}
+.reviewActions label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  min-height: 36px;
+}
+.report {
+  padding: 16px 20px;
+}
+.report h2 {
+  font-size: 16px;
+}
+.report .bar {
+  margin-bottom: 10px;
+}
+.report.missing h2,
+.report .missing {
+  color: var(--danger);
+}
+.report.missing_path_unknown h2,
+.report .missing_path_unknown {
+  color: var(--warning);
+}
+.comparison .modified:not(section),
+.report.modified h2 {
+  color: light-dark(#a33e00, #ffae73);
+}
+.finding {
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  font-size: 12px;
+  gap: 5px;
+  color: var(--muted);
+}
+.findingRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) auto;
+  gap: 12px;
+  border-top: 1px solid var(--line);
+  align-items: center;
+  padding: 8px 0;
+}
+.findingRow button {
+  min-width: 0;
+  justify-self: start;
+}
+.findingRow .inspect {
+  display: block;
+  text-align: left;
+  color: var(--fg);
+  padding-left: 0;
+  width: 100%;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.inspect small {
+  margin-top: 5px;
+}
+.inspect svg {
+  vertical-align: middle;
+  margin-right: 6px;
+}
+.inspect[aria-expanded="true"] svg:first-child {
+  transform: rotate(90deg);
+}
+.children {
+  padding-left: 12px;
+  border-left: 2px solid var(--border);
+}
+.children .children .children {
+  padding-left: 0;
+  border-left: none;
+}
+.comparison dialog {
+  width: min(920px, 94%);
+}
+.comparison dialog .split {
+  margin-top: 20px;
+}
+.evidence {
+  border-top: 1px solid var(--line);
+  padding-block: 14px;
+  margin-top: 10px;
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.evidence code {
+  display: block;
+  color: var(--fg);
+}
+.findingList h3 {
+  margin: 12px 0 6px;
+}
+@media (max-width: 800px) {
+  .reportFilters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .reportFilters button {
+    grid-column: span 2;
+  }
+  .findingRow {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px;
+  }
+  .findingRow .inspect,
+  .branchLabel {
+    grid-column: span 2;
+  }
+  .reviewActions {
+    gap: 6px 12px;
+  }
+}
+.branchLabel {
+  min-width: 0;
+}

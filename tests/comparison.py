@@ -124,6 +124,12 @@ def exercise(home):
         assert "duplicate" in files["copy/toto.txt"]
         assert results(job, "?finding=modified")["total"]["count"] == 2
 
+        assert results(job, "?finding=all&direct=true")["total"]["count"] == 0
+        assert results(job, "?finding=all&folder=docs&direct=true")["total"]["count"] == 4
+        for group, first in [("extension", "photos/original.jpg"), ("directory", "copy/toto.txt")]:
+            page = results(job, "?finding=all&sort=" + group + "&limit=1")
+            assert page["items"][0]["path"] == first and page["next"]
+
         def tree(name, files, *options):
             for key, data in files.items():
                 dest = home / name / key

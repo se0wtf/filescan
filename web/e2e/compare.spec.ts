@@ -1,0 +1,258 @@
+import { expect, type Page } from "@playwright/test";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { binary, inspect, test } from "./service";
+
+function scan(
+  home: string,
+  name: string,
+  files: Record<string, number>,
+  ...options: string[]
+) {
+  const root = join(home, name);
+  for (const [file, size] of Object.entries(files)) {
+    const path = join(root, file);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, Buffer.alloc(size, 7));
+  }
+  execFileSync(
+    binary,
+    [
+      "scan",
+      root,
+      "--database",
+      join(home, "server.db"),
+      "--offline",
+      "--quiet",
+      ...options,
+    ],
+    { env: { HOME: home } },
+  );
+}
+const button = (page: Page, name: string) =>
+  page.getByRole("button", { name, exact: true });
+test("choose one snapshot per library and compare dates", async ({
+  app: page,
+  home,
+}, info) => {
+  scan(home, "Drive", { "a.txt": 5 });
+  scan(home, "Drive", { "b.txt": 9 });
+  await page.reload();
+  await page.getByRole("link", { name: "Compare" }).click();
+  const source = page.getByLabel("Source Drive", { exact: true });
+  await expect(source).toHaveCount(1);
+  await source.press("Space");
+  await page.getByLabel("Target Drive", { exact: true }).check();
+  const run = button(page, "Run comparison");
+  await expect(run).toBeDisabled();
+  await expect(page.getByRole("alert")).toContainText("same snapshot");
+  const snapshots = page.getByLabel("Source snapshot for Drive");
+  await expect(snapshots.locator("option")).toHaveCount(3);
+  await snapshots.selectOption({ index: 1 });
+  await expect(run).toBeDisabled();
+  await snapshots.selectOption({ index: 2 });
+  await inspect(page, info, "selection");
+  await run.click();
+  await expect(page.getByText("Verified", { exact: true })).toBeVisible();
+  await button(page, "Reverse").click();
+  await expect(page.getByText("b.txt", { exact: true })).toBeVisible();
+  await expect(page.getByText("Incomplete", { exact: true })).toBeVisible();
+});
+test("separate losses from unresolved paths, expand and review folders", async ({
+  app: page,
+  home,
+}, info) => {
+  scan(home, "Local", {
+    "pics/old.jpg": 4096,
+    "docs/x.txt": 8192,
+    "docs/nested/y.jpg": 9000,
+  });
+  scan(
+    home,
+    "Remote",
+    { "a/old.jpg": 4096, "b/old.jpg": 4096 },
+    "--type",
+    "network",
+  );
+  await page.reload();
+  await page.getByRole("link", { name: "Compare" }).click();
+  await page.getByLabel("Source Local", { exact: true }).check();
+  await page.getByLabel("Target Remote", { exact: true }).check();
+  await button(page, "Run comparison").click();
+  const missing = page.getByRole("region", {
+    name: "Missing files",
+    exact: true,
+  });
+  const unknown = page.getByRole("region", {
+    name: "Missing path, content unknown",
+  });
+  await expect(missing).toContainText("docs/x.txt");
+  await expect(missing).not.toContainText("old.jpg");
+  await expect(unknown).toContainText("1 path · 4 KiB");
+  await expect(unknown).toContainText("Ambiguous");
+  await page.getByText("pics/old.jpg", { exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("a/old.jpg");
+  await expect(dialog).toContainText("b/old.jpg");
+  await expect(dialog).toContainText("Filename and size");
+  await page.keyboard.press("Escape");
+  await page.getByLabel("Show probable matches").uncheck();
+  await expect(unknown).not.toContainText("Ambiguous");
+  await expect(unknown).toContainText("pics/old.jpg");
+  await inspect(page, info, "missing");
+  await page.getByLabel("Extension", { exact: true }).fill(".txt");
+  await button(page, "Apply").click();
+  await button(page, "Folders").click();
+  await expect(missing).toContainText("1 path · 8 KiB");
+  await expect(unknown).toContainText("0 paths");
+  await button(page, "Expand docs").click();
+  await button(page, "Expand files in docs").click();
+  await expect(missing).toContainText("docs/x.txt");
+  await expect(missing).not.toContainText("nested");
+  await button(page, "Acknowledge docs/x.txt").click();
+  await page.getByLabel("Hide acknowledged").check();
+  await expect(missing).not.toContainText("x.txt");
+  await page.getByLabel("Hide acknowledged").uncheck();
+  await button(page, "Undo docs/x.txt").click();
+  await button(page, "Acknowledge docs").click();
+  await page.getByLabel("Hide acknowledged").check();
+  await expect(missing).not.toContainText("docs");
+  await button(page, "Files").click();
+  await expect(missing).not.toContainText("x.txt");
+  await page.getByLabel("Hide acknowledged").uncheck();
+  await button(page, "Undo docs").click();
+  await button(page, "Acknowledge docs/x.txt").click();
+  await button(page, "New comparison").click();
+  await button(page, "Run comparison").click();
+  await expect(button(page, "Acknowledge docs/x.txt")).toBeVisible();
+  await button(page, "dark theme").click();
+  await button(page, "Folders").click();
+  await button(page, "Expand docs").click();
+  await expect(missing).toContainText("nested");
+  await expect(unknown).toContainText("1 path · 4 KiB");
+  await inspect(page, info, "tree");
+});
+test("page grouped results and keep the original snapshots through refresh", async ({
+  app: page,
+  home,
+}, info) => {
+  const long = "trips/" + "q".repeat(220) + ".jpg";
+  const data = Object.fromEntries(
+    Array.from({ length: 51 }, (_, i) => [
+      "photos/" + String(i).padStart(2, "0") + ".png",
+      i + 100,
+    ]),
+  );
+  scan(home, "Camera", { ...data, [long]: 1 });
+  scan(home, "Backup", { elsewhere: 11 });
+  await page.reload();
+  await page.getByRole("link", { name: "Compare" }).click();
+  await page.getByLabel("Source Camera", { exact: true }).check();
+  await page.getByLabel("Target Backup", { exact: true }).check();
+  await button(page, "Run comparison").click();
+  const missing = page.getByRole("region", {
+    name: "Missing files",
+    exact: true,
+  });
+  await expect(missing).toContainText("52 paths");
+  await page.getByLabel("Sort or group").selectOption("extension");
+  await expect(missing.getByRole("heading", { name: ".jpg" })).toBeVisible();
+  await expect(missing.getByText(long, { exact: true })).toBeVisible();
+  await inspect(page, info, "grouped");
+  await button(page, "Next").click();
+  await expect(missing).toContainText("photos/50.png");
+  await expect(missing).not.toContainText(long);
+  await button(page, "Previous").click();
+  await page.getByLabel("Sort or group").selectOption("directory");
+  await expect(missing.getByRole("heading", { name: "photos" })).toBeVisible();
+  scan(home, "Backup", data);
+  const refreshed = page.waitForResponse(
+    (r) => r.url().includes("/results?") && r.url().includes("sort=directory"),
+  );
+  await button(page, "Refresh").click();
+  await refreshed;
+  await expect(missing).toContainText("52 paths");
+  await button(page, "New comparison").click();
+  await button(page, "Run comparison").click();
+  await expect(missing).toContainText("1 path · 1 B");
+});
+test("a folder review only hides the selected snapshot", async ({
+  app: page,
+  home,
+}) => {
+  scan(home, "Drive", { "docs/report.txt": 5 });
+  scan(home, "Drive", { "docs/report.txt": 9 });
+  await page.reload();
+  await page.getByRole("link", { name: "Compare" }).click();
+  await page.getByLabel("Source Drive", { exact: true }).check();
+  await page.getByLabel("Target Drive", { exact: true }).check();
+  const choices = page.getByLabel("Source snapshot for Drive");
+  await expect(choices.locator("option")).toHaveCount(3);
+  await choices.selectOption({ index: 2 });
+  await button(page, "Run comparison").click();
+  await button(page, "Folders").click();
+  await button(page, "Acknowledge docs").click();
+  await page.getByLabel("Hide acknowledged").check();
+  await button(page, "Reverse").click();
+  await expect(button(page, "Expand docs")).toBeVisible();
+  await button(page, "Files").click();
+  await expect(
+    page.getByText("docs/report.txt", { exact: true }),
+  ).toBeVisible();
+});
+test("an unhashed renamed photo never adds to confirmed missing bytes", async ({
+  app: page,
+  home,
+}) => {
+  scan(home, "Original", { "pics/photo.jpg": 4096, "docs/notes.txt": 8192 });
+  scan(home, "Share", { "renamed.jpg": 4096 }, "--type", "network");
+  await page.reload();
+  await page.getByRole("link", { name: "Compare" }).click();
+  await page.getByLabel("Source Original", { exact: true }).check();
+  await page.getByLabel("Target Share", { exact: true }).check();
+  await button(page, "Run comparison").click();
+  const confirmed = page.getByRole("region", {
+    name: "Missing files",
+    exact: true,
+  });
+  const unresolved = page.getByRole("region", {
+    name: "Missing path, content unknown",
+  });
+  await expect(confirmed).toContainText("1 path · 8 KiB");
+  await expect(confirmed).toContainText("docs/notes.txt");
+  await expect(unresolved).toContainText("1 path · 4 KiB");
+  await expect(unresolved).toContainText("pics/photo.jpg");
+  await expect(page.getByText(/1 confirmed missing · 8 KiB/)).toBeVisible();
+  await button(page, "Folders").click();
+  await expect(confirmed).toContainText("1 missing · 8 KiB");
+  await expect(unresolved).toContainText("1 unknown · 4 KiB");
+  await expect(unresolved).not.toContainText("1 missing");
+  await button(page, "Reverse").click();
+  await expect(page.getByText("Inconclusive", { exact: true })).toBeVisible();
+  await expect(page.getByText("0 of 0 · Unavailable")).toBeVisible();
+  await expect(page.getByText(/Unhashed source files 1 · 4 KiB/)).toBeVisible();
+});
+test("deep folders keep the file and review controls readable", async ({
+  app: page,
+  home,
+}, info) => {
+  const parts = Array.from({ length: 10 }, (_, i) => "folder-" + i);
+  const path = parts.join("/") + "/photo.jpg";
+  scan(home, "Source1", { [path]: 8 });
+  scan(home, "Target1", { "other.txt": 1 });
+  await page.reload();
+  await page.getByRole("link", { name: "Compare" }).click();
+  await page.getByLabel("Source Source1", { exact: true }).check();
+  await page.getByLabel("Target Target1", { exact: true }).check();
+  await button(page, "Run comparison").click();
+  await button(page, "Folders").click();
+  for (let i = 1; i <= parts.length; i++) {
+    await button(page, "Expand " + parts.slice(0, i).join("/")).click();
+  }
+  await button(page, "Expand files in " + parts.join("/")).click();
+  const file = page.getByText(path, { exact: true });
+  await expect(file).toBeVisible();
+  expect((await file.boundingBox())!.width).toBeGreaterThan(160);
+  await inspect(page, info, "deep-folders");
+});

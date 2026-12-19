@@ -13,7 +13,7 @@ export function usePage<T, Fields = {}>(route: string) {
       "limit=50&cursor=" +
       encodeURIComponent(cursor),
   );
-  const next = query.data?.next_cursor;
+  const next = query.data?.next_cursor ?? query.data?.next;
   const controls = (
     <>
       <Problem error={query.error} />

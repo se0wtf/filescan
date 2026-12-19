@@ -148,6 +148,7 @@ def exercise(home):
         fourth, *sent = run("scan", drive("four"), "--quiet")
         ids.add(fourth["scan_id"])
         assert len(sent) == 2 and len(proxy.requests) == 5
+        assert all(fourth["scan_id"] in files for files in proxy.finalized[3:])
         assert set(proxy.requests[3:]) == {fourth["scan_id"], missed["scan_id"]}
         assert not pending() and accepted() == ids
 

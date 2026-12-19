@@ -1,6 +1,6 @@
 # FileScan
 
-FileScan helps locate files on disconnected drives and verify migrations to a NAS. **M8 adds a [web app](docs/web.md) for browsing snapshots, searching history and managing scans.** The CLI scans drives locally and uploads completed inventories. The server indexes configured folders and S3-compatible storage, stores differential snapshots in SQLite and compares groups of libraries. Comparison reports are available through the HTTP API, with browser reports planned for M9.
+FileScan helps locate files on disconnected drives and verify migrations to a NAS. **M9 adds [web comparisons](docs/web.md#compare-drives-with-the-nas) with separate lists for confirmed losses and unresolved paths.** The CLI scans drives locally and uploads completed inventories. The server indexes configured folders and S3-compatible storage, stores differential snapshots in SQLite and compares groups of libraries.
 
 ## Download a Linux build
 
@@ -124,7 +124,7 @@ The server checks the digest and validates the inventory before publishing the s
 
 Configure a named connection on the NAS, register a bucket or prefix, and start a manual metadata scan. FileScan lists current objects and reads selected headers without downloading content. A reliable MD5 plus size gives checksum evidence. Only matching BLAKE3 digests count toward verified coverage.
 
-See [S3 configuration and scanning](docs/s3.md) for credential handling, request costs, rclone metadata and provider limitations. Back up existing catalogs before upgrading. M8 keeps the M7 catalog schema and inventory format.
+See [S3 configuration and scanning](docs/s3.md) for credential handling, request costs, rclone metadata and provider limitations. Back up existing catalogs before upgrading. M9 keeps the M8 catalog schema and inventory format.
 
 ## Find a file on a disconnected drive
 
@@ -139,7 +139,7 @@ Use the [exploration API guide](docs/exploration-api.md) to follow a match to it
 
 ## Compare snapshots
 
-Start a temporary comparison with `POST /api/v1/comparisons`. The default view lists confirmed missing files alongside unresolved missing paths, with separate totals. Content mode counts each distinct verified content once. Copy and exact modes check independent copies and relative paths. Reversal uses the same fixed observations.
+Open **Compare** in the web app. Put the drives you expect to have backed up under **Source** and the NAS under **Target**. Select **Run comparison**. You can also start a temporary comparison with `POST /api/v1/comparisons`. The default view lists confirmed missing files alongside unresolved missing paths, with separate totals. Content mode counts each distinct verified content once. Copy and exact modes check independent copies and relative paths. Reversal uses the same fixed observations.
 
 See the [comparison API guide](docs/comparison-api.md) for a two-drive NAS example, coverage calculations, candidate evidence and paged file and folder queries.
 
@@ -192,11 +192,11 @@ make benchmark
 - `make lint` checks Go formatting, vet, frontend formatting and TypeScript.
 - `make test` runs Go race tests, packaged CLI installation, scan, recovery, offline delivery, HTTP fault, comparison, exploration and S3 request tests, and React component tests. Run as a non-root user for permission tests. Install `strace` to include the scanner syscall check.
 - `make e2e` launches the actual binary on an ephemeral loopback port with an empty executable search path. Playwright checks desktop and phone layouts, accessibility, themes, retention, scan controls, resumable import, browsing and historical search.
-- `make docker-test` generates three fixture trees in temporary Docker volumes, validates independent SHA-256 expectations, detects a deliberate control mutation, audits S3 requests against a disposable service and verifies scans on read-only mounts, remount confirmation, authenticated catch-up, disconnected browsing and search, NAS comparison, service startup, backup, restore and restart. The test image runs as a non-root user on an internal network without host source mounts. Playwright on the Linux host reaches the server through its private Docker bridge address to scan the NAS and follow copies on disconnected drives.
+- `make docker-test` generates three fixture trees in temporary Docker volumes, validates independent SHA-256 expectations, detects a deliberate control mutation, audits S3 requests against a disposable service and verifies scans on read-only mounts, remount confirmation, authenticated catch-up, disconnected browsing and search, NAS comparison, service startup, backup, restore and restart. The test image runs as a non-root user on an internal network without host source mounts. Playwright on the Linux host reaches the server through its private Docker bridge address to scan the NAS and compare two disconnected drives against it before and after restoring the service.
 - `make benchmark` runs the [10M-entry SQLite baseline](docs/benchmark-m1.md). Run separately from quick checks.
 - For a Linux ARM64 smoke test under user-mode emulation run `python3 tests/install.py "$(command -v qemu-aarch64-static)" ./bin/filescan-arm64` after installing the emulator.
 
-See the [M1 report](docs/m1-verification.md), [M2 report](docs/m2-verification.md), [M3 report](docs/m3-verification.md), [M4 report](docs/m4-verification.md), [M5 report](docs/m5-verification.md), [M6 report](docs/m6-verification.md), [M7 report](docs/m7-verification.md) and [M8 report](docs/m8-verification.md) for results and limitations.
+See the [M1 report](docs/m1-verification.md), [M2 report](docs/m2-verification.md), [M3 report](docs/m3-verification.md), [M4 report](docs/m4-verification.md), [M5 report](docs/m5-verification.md), [M6 report](docs/m6-verification.md), [M7 report](docs/m7-verification.md), [M8 report](docs/m8-verification.md) and [M9 report](docs/m9-verification.md) for results and limitations.
 
 ## Approved V1 plan
 

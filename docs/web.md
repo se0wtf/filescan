@@ -19,6 +19,29 @@ Use the chevron to expand a folder in place. Select its name to enter it. Breadc
 
 A search inside a folder covers that folder and its descendants in the selected snapshot. **Back to folder** clears the search. Use **Pin snapshot** to keep an observation beyond normal retention. A quick scan carries no current hashes. Check a previous full or incremental scan if you need verified matches.
 
+## Compare drives with the NAS
+
+1. Open **Compare**. Under **Source**, check the drives with files you expect to find. Under **Target**, check the NAS or any combination of backups. You can unplug the drives after their inventories reach the server.
+2. Keep **Latest** or choose a capture by date and scan ID. Pick at most one snapshot of each library per side. To compare a drive over time, select two different captures of that drive.
+3. Choose **Run comparison**. Open **Snapshot dates and scope** to confirm the roots, scan modes, hidden-file policy, exclusions, errors and capture dates. **Reverse** checks the same snapshots in the other direction. Refreshing with the toolbar or switching modes keeps the original snapshots. Use **New comparison** to include more recent scans.
+
+**Content coverage** accepts one verified copy anywhere on the combined target. **Copy count** checks for enough independent copies. **Exact structure** also requires the expected relative paths and filenames. The percentages always count distinct source contents with BLAKE3 evidence, once by count and once by bytes. Unhashed files are shown separately. A zero denominator has no percentage. Check the overall status even when the hashed subset shows 100%.
+
+### Investigate a gap
+
+| Finding | What to check |
+|---|---|
+| Missing files | Red minus symbols mark confirmed losses within the scanned scope. The list counts paths. The coverage summary counts each distinct content once. |
+| Missing path, content unknown | The expected path is absent, but limited metadata or a scan error leaves the content unresolved. These paths have their own totals. |
+| Modified | An orange file symbol marks different bytes at the expected location. Open the path to check whether the original survives elsewhere. A file can be both modified and missing. |
+| Exact match or different path or filename | BLAKE3 and length agree. Open the file to see matching locations, verification times and reused hashes. |
+| Checksum or probable match | Whole-file MD5 and length give checksum evidence. A relative path or filename and size alone give probable evidence. Ambiguous results have several candidates. Neither kind increases verified coverage. Clear **Show probable matches** to hide weak candidate paths. |
+| Duplicate or extra | Duplicates repeat source content. Extras are unmatched target entries under the chosen mode. Reverse to investigate them from the other side. |
+
+Use **Finding** to inspect specific results, including scan errors, exclusions or strict mode deficits. The strict lists can overlap confirmed losses. Filter by library or enter an extension including the dot and select **Apply**. The summary describes the full comparison. Each section shows its filtered totals. Use **Sort or group** to group files by library, directory or extension. **Folders** preserves filters and shows coverage within each folder before filtering by finding. Expand a folder and then **files in** that folder to inspect direct entries.
+
+**Acknowledge** marks a file or a whole folder in this comparison. A folder covers descendants, even those outside the current filter. **Hide acknowledged** hides reviewed rows on each page. Clear it to see them again, then use **Undo** or **Undo all**. Neither coverage nor pagination changes. Leaving Compare, reloading the browser or starting a new comparison clears these marks. Server results expire after 30 minutes or a restart. Rerun the comparison if it expires.
+
 ## Add a library and run a scan
 
 - **Server folder** — Configure absolute roots at server startup, for example `filescan serve --roots /fixtures/nas:/fixtures/network`. Keep the database outside these roots. In **Add library**, enter a name, choose local, external or network storage and select a configured folder. Exclusions take one pattern per line.
@@ -31,6 +54,6 @@ Select **Scan** for a server library. Local and external scans default to increm
 
 **Last scan** is the capture time. **Uploaded** records later delivery. A completed scan describes the recorded inventory and says nothing about whether the drive is connected today.
 
-**Indexed size** sums file sizes at every path. **Verified files** counts paths with current BLAKE3 evidence. Within each library, **Unique verified** counts each distinct verified content once by size and BLAKE3. **Duplicates** counts additional verified paths, including hard links. S3 checksum evidence and unhashed paths remain separate. Use the [comparison API](comparison-api.md) for cross-library coverage until the M9 comparison screens arrive.
+**Indexed size** sums file sizes at every path. **Verified files** counts paths with current BLAKE3 evidence. Within each library, **Unique verified** counts each distinct verified content once by size and BLAKE3. **Duplicates** counts additional verified paths, including hard links. S3 checksum evidence and unhashed paths remain separate. Open **Compare** for coverage across libraries.
 
 **Settings** shows the server and default snapshot retention. Higher-priority configuration locks the default and shows its source. Use **Manage library** to override retention, confirm a remount, disable scans and uploads, or remove the library. Changing a library's retention or unpinning can prune snapshots immediately. Removing a library also removes pinned history. These actions leave source files and objects untouched.

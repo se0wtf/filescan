@@ -28,7 +28,7 @@ export type Library = Totals & {
   duplicates: number;
   unhashed: number;
 };
-export type Page<T> = { items: T[]; next_cursor?: string };
+export type Page<T> = { items: T[]; next?: string; next_cursor?: string };
 export type Catalog = Page<Library> & {
   roots: string[] | null;
   s3_connections: string[] | null;
