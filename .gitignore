@@ -11,3 +11,8 @@
 
 *.db.token
 *.db.lock
+
+# Local Compose settings and credentials
+.env
+.env.*
+!.env.example
