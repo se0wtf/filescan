@@ -13,9 +13,11 @@ export FILESCAN_ROOTS=/mnt/photos
 ./filescan serve
 ```
 
-Open http://127.0.0.1:8080. Under **Add library** choose the configured server folder and run a scan. Keep the same environment for administration commands. Put several absolute roots in `FILESCAN_ROOTS` separated by colons. The embedded web app has no login. Limit access to a trusted device or VPN. The ingest token protects uploads only.
+Open http://127.0.0.1:8080. Under **Add library** choose the configured server folder and run a scan. Keep the same environment for administration commands. Put several absolute roots in `FILESCAN_ROOTS` separated by colons. The embedded web app has no login. Limit access to a trusted device or VPN. The ingest token protects uploads, remote library discovery, scope review and root links.
 
 ## Docker Compose
+
+For the prebuilt GHCR image, use the [pull-based Compose guide](https://github.com/se0wtf/filescan/blob/main/docs/docker.md). The following steps build from the downloaded archive.
 
 Install Docker Engine and Compose v2 or later. In the extracted directory, create a private `.env` file with an absolute path on the Docker host. This directory must exist and be readable by UID 65532. Check that the intended drive is actually mounted there.
 

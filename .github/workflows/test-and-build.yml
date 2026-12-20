@@ -71,6 +71,18 @@ jobs:
           archive: false
           if-no-files-found: error
 
+      - name: Stage tested Linux packages for publication
+        if: >-
+          github.repository == 'se0wtf/filescan' && github.event_name == 'push' &&
+          !github.event.deleted && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/'))
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tested-linux-packages
+          path: bin/filescan-linux-*.tar.gz
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+
   test-and-build-macos:
     runs-on: macos-15
     timeout-minutes: 45
@@ -183,3 +195,27 @@ jobs:
 
       - name: Import the Darwin inventory on Linux and assert matching
         run: python3 -B tests/exchange.py bin/exchange ./bin/filescan
+
+  publish:
+    needs: test-and-build
+    if: >-
+      github.repository == 'se0wtf/filescan' && github.event_name == 'push' &&
+      !github.event.deleted && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: tested-linux-packages
+          path: bin
+      - name: Publish multi-platform image
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DELETED: ${{ github.event.deleted }}
+        run: bash packaging/publish.sh

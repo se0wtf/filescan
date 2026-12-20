@@ -2,6 +2,12 @@
 
 FileScan helps locate files on disconnected drives and verify migrations to a NAS. [Web comparisons](docs/web.md#compare-drives-with-the-nas) separate confirmed losses from unresolved paths. The CLI scans drives locally and uploads completed inventories. The server indexes configured folders and S3-compatible storage, stores differential snapshots in SQLite and compares groups of libraries.
 
+## Run the NAS server with Docker
+
+Use [compose.yaml](compose.yaml) and [.env.example](.env.example) to pull `ghcr.io/se0wtf/filescan` for Linux AMD64 or ARM64. Copy the template to `.env`, set `FILESCAN_SOURCE` to an existing absolute folder and run `docker compose up -d --wait`. The dashboard defaults to [localhost](http://127.0.0.1:8080). Keep it on a trusted network.
+
+Use `latest` for the latest successful main build or set `FILESCAN_TAG` to an exact published Git tag. See [Docker installation and every environment setting](docs/docker.md) for private access, S3, upgrades and recovery.
+
 ## Download a Linux build
 
 Sign in to GitHub and open [Test and build FileScan](https://github.com/se0wtf/filescan/actions/workflows/test-and-build.yml). Choose a successful run for the branch and commit you trust. Under **Artifacts**, download the archive for your machine. Use `uname -m` to check the architecture.

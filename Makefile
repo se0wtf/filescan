@@ -81,4 +81,7 @@ package: build arm64 darwin-arm64
 	tar -czf bin/filescan-darwin-arm64.tar.gz -C bin/darwin-arm64 filescan install.md macos-first-launch.md
 
 release-test: package
+	bash tests/image-tag.sh
+	bash tests/publish.sh
+	bash tests/ghcr-compose.sh
 	sh tests/package.sh
