@@ -143,6 +143,30 @@ def exercise(home):
                 dest.write_bytes(data)
             return scan(name, *options)
 
+        left = tree("roots", {"Photos/2025/a": b"x", "Photos-old/b": b"z", "Videos/a": b"v"})
+        right = tree("backup", {"Backup/2025/a": b"x", "Other/a": b"v"})
+        for folders in [None, [], [".."], ["absent"], ["/Photos"], ["Photos/../Videos"]]:
+            start([dict(left, folders=folders)], [right], 400)
+        start([dict(left, folders=["Photos"])], [dict(latest(left), folders=["Videos"])], 400)
+        scoped = wait(start([dict(left, folders=["Photos/2025", "Photos", "Videos"])],
+                            [dict(right, folders=["Backup"])], mode="exact"))
+        assert scoped["source"][0]["folders"] == ["Photos", "Videos"]
+        assert scoped["source"][0]["selected_totals"]["files"] == 2
+        assert [x["path"] for x in results(scoped, "?finding=exact")["items"]] == ["Photos/2025/a"]
+        assert [x["path"] for x in results(scoped)["items"]] == ["Videos/a"]
+        assert wait(scoped, "?reverse=true")["source"][0]["folders"] == ["Backup"]
+        assert scoped["summary"]["exact_short"]["count"] == 1
+        assert not results(scoped, "?finding=extra")["items"]
+        missing_id = results(scoped)["items"][0]["id"]
+        assert not call(f'/{scoped["id"]}/candidates?entry={missing_id}')["items"]
+        call("/" + scoped["id"], method="DELETE")
+        collision = tree("suffix", {"X/a": b"x", "Y/a": b"x"})
+        same = wait(start([dict(collision, folders=["X", "Y"])],
+                          [dict(right, folders=["Backup/2025"])], mode="exact"))
+        assert same["summary"]["exact_short"]["count"] == 1
+        assert same["summary"]["copy_short"]["count"] == 1
+        assert {x["path"] for x in results(same, "?finding=all")["items"]} == {"X/a", "Y/a"}
+        call("/" + same["id"], method="DELETE")
         src = tree("photos", {"pics/old.jpg": b"A"*4096, "docs/x": b"B"*8192})
         net = tree("net", {"other.jpg": b"A"*4096}, "--type", "network")
         unknown = wait(start([src], [net]))
@@ -183,6 +207,19 @@ def exercise(home):
         assert uncertain["outcome"] == "inconclusive"
         assert uncertain["summary"]["missing"]["count"] == 0
         assert results(uncertain, "?finding=error")["items"][0]["path"] == "locked"
+
+        # Only errors in the selected tree can prevent confirmed absence.
+        for folder in ("inside", "outside"):
+            (bad / folder).mkdir()
+            (bad / folder / "valid").write_bytes(b"other")
+        (bad / "outside" / "denied").touch(mode=0)
+        partial = scan("errors", code=4)
+        for folder, errors in [("inside", 0), ("outside", 1)]:
+            check = wait(start([dict(a, folders=["photos"])], [dict(partial, folders=[folder])]))
+            assert check["target"][0]["selected_totals"]["errors"] == errors
+            assert check["summary"]["missing"]["count"] == 1-errors
+            assert check["summary"]["unverified"]["count"] == errors
+            call("/" + check["id"], method="DELETE")
 
         # Reverse jobs and change modes against the same fixed observations.
         reverse = wait(job, "?reverse=true")
@@ -280,6 +317,10 @@ def exercise(home):
         dirs = results(raw_job, "?view=folders")["items"]
         assert len({d["path_bytes"] for d in dirs}) == 2
         release(raw_job)
+        scoped_raw = wait(start([dict(raw, folders=[{"path_bytes": dirs[0]["path_bytes"]}])], [no_files]))
+        assert results(scoped_raw)["total"]["count"] == 1
+        assert scoped_raw["source"][0]["folders"][0]["path_bytes"] == dirs[0]["path_bytes"]
+        release(scoped_raw)
         release(ambiguous)
         release(uncertain)
         rng = random.Random(83)

@@ -51,7 +51,7 @@ const directoryQuery = `WITH scoped AS (
 SELECT child,slash>0 folder,count(*) files,sum(size) bytes,max(modified) latest
  FROM children GROUP BY child,folder ORDER BY `
 
-func (s *Store) Directory(ctx context.Context, id, dir, sort string, desc bool, limit, offset int) ([]Child, error) {
+func (s *Store) Directory(ctx context.Context, id, dir, sort string, desc, foldersOnly bool, limit, offset int) ([]Child, error) {
 	column := map[string]string{"": "child", "name": "child", "size": "bytes", "files": "files", "mtime": "latest"}[sort]
 	if column == "" {
 		return nil, ErrSelection
@@ -64,6 +64,9 @@ func (s *Store) Directory(ctx context.Context, id, dir, sort string, desc bool, 
 	if dir != "" {
 		bounds = "AND e.path>=?3 AND e.path<?4"
 		args = []any{id, len(dir) + 1, []byte(dir + "/"), []byte(dir + "0")}
+	}
+	if foldersOnly {
+		bounds += " AND instr(substr(e.path,?2+1),x'2f')>0"
 	}
 	query := fmt.Sprintf(directoryQuery, bounds)
 	rows, err := s.db.QueryContext(ctx, query+column+",child,folder LIMIT ? OFFSET ?", append(args, limit, offset)...)
@@ -92,7 +95,7 @@ func (s *Store) Directory(ctx context.Context, id, dir, sort string, desc bool, 
 		return nil, err
 	}
 	if len(items) == 0 && offset == 0 {
-		if dir != "" {
+		if dir != "" && !foldersOnly {
 			return nil, sql.ErrNoRows
 		}
 		var found int

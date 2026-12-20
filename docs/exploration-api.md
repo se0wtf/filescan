@@ -53,7 +53,7 @@ Use relative paths without a leading or trailing slash or dot segments. When `pa
 
 1. Read `GET /libraries` or `GET /overview`. Each library includes `id`, status, `last_scan` (capture time or null), optional `delivered_at` and the latest published totals. A registered library without a snapshot starts as `never_scanned`. Imported roots describe the client. No drive is probed for connectivity.
 2. Choose a `scan_id` from `GET /libraries/{id}/snapshots`, newest first. The same ID identifies the snapshot.
-3. Call `GET /snapshots/{id}/entries` for the root. Pass `directory` to expand one level. The response includes breadcrumbs. Sort with `sort=name|size|files|mtime` and `order=asc|desc`. Names use original byte order. Folders sum file counts and bytes recursively and show the latest descendant modification time to the second. Folders are derived from indexed files, so an empty directory has no row.
+3. Call `GET /snapshots/{id}/entries` for the root. Pass `directory` to expand one level. Add `folders=true` to page through subfolders only. The response includes breadcrumbs. Sort with `sort=name|size|files|mtime` and `order=asc|desc`. Names use original byte order. Folders sum file counts and bytes recursively and show the latest descendant modification time to the second. Folders are derived from indexed files, so an empty directory has no row.
 4. Open `GET /snapshots/{id}/entry?path=docs/toto.txt` for recorded file metadata and evidence. Use `GET /libraries/{id}/history?path=docs/toto.txt` for observations, changes and recorded moves in either direction. A move links the other path via `from` or `to`.
 5. Check `GET /scans/{id}/errors` for recorded per-entry issues, including inaccessible subtrees.
 
@@ -91,3 +91,9 @@ For a bucket or prefix, follow the [S3 guide](s3.md). Filesystem registration ac
 ## Upgrading
 
 Back up the catalog before upgrading. The first open upgrades schema 4 to 5 in a transaction and builds indexes from retained metadata. No source remount or rehash is needed. Budget local disk and startup time for the migration and its journal. The portable inventory format stays at version 1. Filename searches with a literal run of at least three characters use a trigram index and check the whole pattern. Shorter searches, broad history filters, large subtree totals and deep pages can take more work.
+
+## Duplicate groups
+
+`GET /snapshots/{id}/duplicates` returns groups ordered by descending number of paths, descending file size and then digest. Each item includes `hash` (BLAKE3), `size` in bytes, `paths` and an `example` path. The dashboard counts the sum of `paths - 1` across groups. Quick and checksum-only observations provide no verified duplicates.
+
+Use `GET /snapshots/{id}/duplicates?hash=HEX&size=BYTES` to fetch the group's paths in byte order. Entries include `path_bytes` for non-UTF-8 names and `shared_inode` for known hard-link aliases. Use the normal entry endpoint for details. Both listings support `limit` and `cursor` independently. A pruned snapshot returns HTTP 404.

@@ -68,7 +68,7 @@ func TestSelectedSnapshotSurvivesPruning(t *testing.T) {
 		t.Fatal("expected pruning")
 	}
 	n := 0
-	err = sel.Stream(ctx, func(side int, h catalog.Snapshot, r scanner.Record) error {
+	err = sel.Stream(ctx, func(side int, h catalog.Snapshot, _ string, r scanner.Record) error {
 		if side != 0 || h.ID != src.ID || r.Path != "original" {
 			t.Fatal(side, h.ID, r.Path)
 		}

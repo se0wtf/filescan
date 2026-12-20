@@ -19,13 +19,20 @@ Use the chevron to expand a folder in place. Select its name to enter it. Breadc
 
 A search inside a folder covers that folder and its descendants in the selected snapshot. **Back to folder** clears the search. Use **Pin snapshot** to keep an observation beyond normal retention. A quick scan carries no current hashes. Check a previous full or incremental scan if you need verified matches.
 
+## See every duplicate path
+
+Open **Duplicates** on a library card. Each group shares one BLAKE3 hash and file size in the displayed snapshot. A group with three paths contributes two duplicates. Expand the group to see all three paths, including the example used for its heading. Select any path for file details or use **Copy path**. The first path is simply first in byte order. Hard links share storage, so the duplicate count cannot predict how much space deleting a path would free.
+
 ## Compare drives with the NAS
 
 1. Open **Compare**. Under **Source**, check the drives with files you expect to find. Under **Target**, check the NAS or any combination of backups. You can unplug the drives after their inventories reach the server.
 2. Keep **Latest** or choose a capture by date and scan ID. Pick at most one snapshot of each library per side. To compare a drive over time, select two different captures of that drive.
-3. Choose **Run comparison**. Open **Snapshot dates and scope** to confirm the roots, scan modes, hidden-file policy, exclusions, errors and capture dates. **Reverse** checks the same snapshots in the other direction. Refreshing with the toolbar or switching modes keeps the original snapshots. Use **New comparison** to include more recent scans.
+3. Leave **Whole library** selected or use **Choose folders** separately for each library. Check one or more folders and select **Apply folders**. Use the chevron to browse deeper. A parent includes all subfolders. Changing the snapshot retains your chosen folders. If a folder is absent from the new snapshot, remove it or choose another snapshot before comparing.
+4. Choose **Run comparison**. Open **Snapshot dates and scope** to confirm the roots, scan modes, hidden-file policy, exclusions, errors and capture dates. **Reverse** checks the same snapshots in the other direction. Refreshing with the toolbar or switching modes keeps the original snapshots. Use **New comparison** to include more recent scans.
 
-**Content coverage** accepts one verified copy anywhere on the combined target. **Copy count** checks for enough independent copies. **Exact structure** also requires the expected relative paths and filenames. The percentages always count distinct source contents with BLAKE3 evidence, once by count and once by bytes. Unhashed files are shown separately. A zero denominator has no percentage. Check the overall status even when the hashed subset shows 100%.
+With **Photos** selected on Envy and **Backup** on NAS, `Photos/2025/a.jpg` and `Backup/2025/a.jpg` have the same comparison path. Results retain the original inventory paths. **Missing files (on NAS)** means the file is absent from the selected target scope. A copy elsewhere on NAS cannot satisfy this comparison. With several targets, the heading names the combined selection. **Reverse** swaps the selected scopes and updates the heading.
+
+**Content coverage** accepts one verified copy anywhere in the combined target selection. **Copy count** checks for enough independent copies. **Exact structure** also requires the expected relative paths and filenames. The percentages always count distinct source contents with BLAKE3 evidence, once by count and once by bytes. Unhashed files are shown separately. A zero denominator has no percentage. Check the overall status even when the hashed subset shows 100%.
 
 ### Investigate a gap
 

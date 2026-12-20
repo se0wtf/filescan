@@ -39,5 +39,10 @@ export function usePage<T, Fields = {}>(route: string) {
       )}
     </>
   );
-  return { data: query.data, items: query.data?.items ?? empty, controls };
+  return {
+    error: query.error,
+    data: query.data,
+    items: query.data?.items ?? empty,
+    controls,
+  };
 }

@@ -1,3 +1,4 @@
+import { folderSummary } from "./folders";
 import { createContext, Fragment, useContext, useState } from "react";
 import {
   ChevronRight,
@@ -364,11 +365,13 @@ function groupBy(item: Entry | Branch, sort: string, snapshots: Snapshot[]) {
     return item.path.substring(0, item.path.lastIndexOf("/")) || "/";
 }
 function Results({
+  subtitle,
   params,
   title,
 }: {
   params: Record<string, string>;
   title?: string;
+  subtitle?: string;
 }) {
   const context = useContext(Review)!;
   const { base, snapshots, hide } = context;
@@ -387,6 +390,7 @@ function Results({
           {page.data && <p>{paths(page.data.total)}</p>}
         </div>
       )}
+      {subtitle && <p>Target folders · {subtitle}</p>}
       {page.data && !page.data.total.count && <p>No results in this view.</p>}
       <div className="findingList">
         {visible.map((row, i) => (
@@ -421,13 +425,18 @@ function Results({
   );
 }
 export function Findings({
+  targets,
   finding,
   folders,
 }: {
+  targets: Snapshot[];
   finding: string;
   folders: boolean;
 }) {
   const { query, sort } = useContext(Review)!;
+  const target = new Intl.ListFormat("en").format(
+    targets.map((s) => s.library.name),
+  );
   const title = finding === "missing" ? "Missing files" : labels[finding];
   const params = {
     ...query,
@@ -437,7 +446,12 @@ export function Findings({
   };
   return (
     <section className={"report " + finding} aria-label={title}>
-      <Results key={JSON.stringify(params)} params={params} title={title} />
+      <Results
+        key={JSON.stringify(params)}
+        params={params}
+        subtitle={finding === "missing" ? folderSummary(targets) : undefined}
+        title={finding === "missing" ? title + " (on " + target + ")" : title}
+      />
     </section>
   );
 }
