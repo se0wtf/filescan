@@ -33,9 +33,9 @@ function ServerArt() {
         />
         {[86, 62, 38].map((y) => (
           <g key={y} transform={"translate(86 " + y + ")"}>
-            <path fill="#8ad8bf" d="M0 0l70-35 77 38v14l-70 35L0 14z" />
-            <path fill="#eafff6" d="M0 0l70-35 77 38-70 35z" />
-            <path fill="#46b79c" d="M77 38l70-35v14L77 52z" />
+            <path fill="#88c0d0" d="M0 0l70-35 77 38v14l-70 35L0 14z" />
+            <path fill="#e5e9f0" d="M0 0l70-35 77 38-70 35z" />
+            <path fill="#5e81ac" d="M77 38l70-35v14L77 52z" />
             <path d="M11 12l18 9m26 13 3 1.5m6 3 3 1.5M90 39l43-22" />
           </g>
         ))}
@@ -74,7 +74,20 @@ function Summary({ lib, activity }: { lib: Library; activity: boolean }) {
             Errors: lib.errors,
           }).map(([label, n]) => (
             <span key={label}>
-              {label} <b>{n}</b>
+              {label === "Duplicates" ? (
+                <a
+                  aria-label={"Duplicates " + n + " on " + lib.name}
+                  href={
+                    "#libraries/" + lib.id + "/duplicates/" + lib.snapshot_id
+                  }
+                >
+                  Duplicates <b>{n}</b>
+                </a>
+              ) : (
+                <>
+                  {label} <b>{n}</b>
+                </>
+              )}
             </span>
           ))}
         </div>

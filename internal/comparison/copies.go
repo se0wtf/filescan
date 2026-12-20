@@ -25,15 +25,15 @@ CREATE TABLE paired(unit INTEGER PRIMARY KEY,peer INTEGER UNIQUE);
 // check keeps one target unit from satisfying two source units that fall
 // into independent path groups.
 const edges = `
-SELECT s.b,s.size,CASE WHEN a.b IS NULL THEN s.path ELSE '' END component,x.unit,y.unit
+SELECT s.b,s.size,CASE WHEN a.b IS NULL THEN s.match_path ELSE '' END component,x.unit,y.unit
 FROM entry s INDEXED BY by_path JOIN member x ON x.id=s.id
-JOIN entry t INDEXED BY by_path ON t.side=1 AND t.path=s.path AND t.size=s.size AND t.b=s.b
+JOIN entry t INDEXED BY by_path ON t.side=1 AND t.match_path=s.match_path AND t.size=s.size AND t.b=s.b
 JOIN member y ON y.id=t.id LEFT JOIN aliases a ON a.b=s.b AND a.size=s.size
 WHERE s.side=0
 UNION ALL
-SELECT s.b,s.size,CASE WHEN a.b IS NULL THEN s.path ELSE '' END component,x.unit,y.unit
+SELECT s.b,s.size,CASE WHEN a.b IS NULL THEN s.match_path ELSE '' END component,x.unit,y.unit
 FROM entry s INDEXED BY by_norm_path JOIN member x ON x.id=s.id
-JOIN entry t INDEXED BY by_norm_path ON t.side=1 AND t.norm_path=s.norm_path AND t.path!=s.path AND t.size=s.size AND t.b=s.b
+JOIN entry t INDEXED BY by_norm_path ON t.side=1 AND t.norm_path=s.norm_path AND t.match_path!=s.match_path AND t.size=s.size AND t.b=s.b
 JOIN member y ON y.id=t.id LEFT JOIN aliases a ON a.b=s.b AND a.size=s.size
 WHERE s.side=0 AND ` + noRawMatch + ` AND NOT ` + targetCollision + ` AND NOT ` + sideCollision + `
 ORDER BY 1,2,3,4,5`

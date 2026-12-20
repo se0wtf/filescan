@@ -38,7 +38,7 @@ export type Completed = {
 function CoverageSummary({ job }: { job: Completed }) {
   const s = job.summary;
   const errors = [...job.source, ...job.target].reduce(
-    (n, s) => n + s.totals.errors,
+    (n, s) => n + (s.selected_totals ?? s.totals).errors,
     0,
   );
   return (
@@ -259,7 +259,12 @@ export function Report({
         )}
       </div>
       {sections.map((name) => (
-        <Findings key={name} finding={name} folders={folders} />
+        <Findings
+          key={name}
+          finding={name}
+          folders={folders}
+          targets={job.target}
+        />
       ))}
       <FileEvidence />
     </Review.Provider>

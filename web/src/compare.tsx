@@ -1,3 +1,5 @@
+import type { Location } from "./detail";
+import { Folders, folderSummary } from "./folders";
 import { useEffect, useState, useRef } from "react";
 import { Report, type Completed } from "./report";
 import { useMutation, useQuery, keepPreviousData } from "@tanstack/react-query";
@@ -16,13 +18,22 @@ export type Snapshot = {
   include_hidden: boolean;
   global_exclude?: string[];
   totals: Totals;
+  folders?: (string | Location)[];
+  selected_totals?: Totals;
 };
-type Choices = Record<string, string>;
+type Choices = Record<string, { id: string; folders: Location[] }>;
 function choices(side: Choices) {
-  return Object.entries(side).map(([library_id, snapshot_id]) => ({
-    library_id,
-    snapshot_id,
-  }));
+  return Object.entries(side).map(
+    ([library_id, { id: snapshot_id, folders }]) => ({
+      library_id,
+      snapshot_id,
+      folders: folders.length
+        ? folders.map((f) =>
+            f.path_bytes ? { path_bytes: f.path_bytes } : f.path,
+          )
+        : undefined,
+    }),
+  );
 }
 function History({
   label,
@@ -74,9 +85,9 @@ function Side({
         {label} <small>{Object.keys(selected).length} selected</small>
       </h2>
       {libraries.map((lib) => {
-        const pick = (id?: string) => {
+        const pick = (id?: string, folders: Location[] = []) => {
           const next = { ...selected };
-          if (id) next[lib.id] = id;
+          if (id) next[lib.id] = { id, folders };
           else delete next[lib.id];
           change(next);
         };
@@ -102,12 +113,25 @@ function Side({
               </span>
             </label>
             {selected[lib.id] && (
-              <History
-                label={label}
-                library={lib}
-                value={selected[lib.id]}
-                change={pick}
-              />
+              <>
+                <History
+                  label={label}
+                  library={lib}
+                  value={selected[lib.id].id}
+                  change={(id) => pick(id, selected[lib.id].folders)}
+                />
+                <Folders
+                  key={selected[lib.id].id}
+                  label={label + " " + lib.name}
+                  snapshot={
+                    selected[lib.id].id === "latest"
+                      ? lib.snapshot_id!
+                      : selected[lib.id].id
+                  }
+                  folders={selected[lib.id].folders}
+                  change={(folders) => pick(selected[lib.id].id, folders)}
+                />
+              </>
             )}
           </div>
         );
@@ -151,7 +175,9 @@ export function Compare({ libraries }: { libraries: Library[] }) {
   const conflict = libraries.find((l) => {
     const resolve = (v: string) => (v === "latest" ? l.snapshot_id : v);
     return (
-      left[l.id] && right[l.id] && resolve(left[l.id]) === resolve(right[l.id])
+      left[l.id] &&
+      right[l.id] &&
+      resolve(left[l.id].id) === resolve(right[l.id].id)
     );
   });
   const ready = (side: Choices) =>
@@ -185,9 +211,9 @@ export function Compare({ libraries }: { libraries: Library[] }) {
       {conflict && (
         <p role="alert">
           {conflict.name} uses the same snapshot on both sides (
-          {left[conflict.id] === "latest"
+          {left[conflict.id].id === "latest"
             ? conflict.snapshot_id
-            : left[conflict.id]}
+            : left[conflict.id].id}
           ). Choose a different date or remove one selection.
         </p>
       )}
@@ -225,8 +251,9 @@ function Scope({ items }: { items: Snapshot[] }) {
             {s.delivered_at && " · Delivered " + date(s.delivered_at)}
           </p>
           <p>
-            {s.mode} · {s.totals.files} files · {s.totals.errors} errors ·{" "}
-            {s.totals.excluded} excluded
+            {s.mode} · {(s.selected_totals ?? s.totals).files} files ·{" "}
+            {(s.selected_totals ?? s.totals).errors} errors ·{" "}
+            {(s.selected_totals ?? s.totals).excluded} excluded
           </p>
           <p>
             Hidden files {s.include_hidden ? "included" : "excluded"} ·
@@ -314,6 +341,15 @@ function Session({
             </h2>
             <State value={job.outcome} />
           </div>
+          {[job.source, job.target].map(
+            (side, i) =>
+              side.some((s) => s.folders) && (
+                <p key={i} className="chosen-scope">
+                  <strong>{i ? "Target" : "Source"} folders</strong>{" "}
+                  {folderSummary(side)}
+                </p>
+              ),
+          )}
           <details>
             <summary>Snapshot dates and scope</summary>
             <div className="split">

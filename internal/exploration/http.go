@@ -48,6 +48,7 @@ func Register(mux *http.ServeMux, store *catalog.Store, c config.Config) *Servic
 	}
 	mux.HandleFunc("GET /api/v1/search", s.search)
 	mux.HandleFunc("GET /api/v1/snapshots/{id}/entries", s.directory)
+	mux.HandleFunc("GET /api/v1/snapshots/{id}/duplicates", s.duplicates)
 	mux.HandleFunc("GET /api/v1/snapshots/{id}/entry", s.entry)
 	mux.HandleFunc("GET /api/v1/libraries/{id}/history", s.entry)
 	return s
@@ -204,4 +205,35 @@ func (s *Service) search(w http.ResponseWriter, r *http.Request) {
 		links[i] = link(item)
 	}
 	sendPage(w, p, links, nil)
+}
+
+func (s *Service) duplicates(w http.ResponseWriter, r *http.Request) {
+	p, err := parsePage(r, "hash size")
+	if err != nil {
+		fail(w, 400, err.Error())
+		return
+	}
+	id := r.PathValue("id")
+	if !p.Has("hash") && !p.Has("size") {
+		groups, err := s.store.DuplicateGroups(r.Context(), id, p.limit+1, p.offset)
+		if err != nil {
+			readError(w, err)
+			return
+		}
+		sendPage(w, p, groups, nil)
+		return
+	}
+	hash := p.Get("hash")
+	digest, bad := hex.DecodeString(hash)
+	size, err := strconv.ParseInt(p.Get("size"), 10, 64)
+	if bad != nil || len(digest) != 32 || err != nil || size < 0 {
+		fail(w, 400, "expected BLAKE3 hash and byte size")
+		return
+	}
+	paths, err := s.store.DuplicatePaths(r.Context(), id, strings.ToLower(hash), size, p.limit+1, p.offset)
+	if err != nil {
+		readError(w, err)
+		return
+	}
+	sendPage(w, p, paths, nil)
 }

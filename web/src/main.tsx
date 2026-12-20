@@ -1,3 +1,4 @@
+import { Duplicates } from "./duplicates";
 import { Compare } from "./compare";
 import { FileSearch } from "./search";
 import { LibraryView } from "./library";
@@ -72,6 +73,8 @@ function App() {
   const catalog = useCatalog();
   const settings = useRead<Settings>("settings");
   const route = links.find((l) => l[0] === page.split("/")[0]) ?? links[0];
+  const duplicateRoute =
+    /^libraries\/([a-f0-9-]+)\/duplicates\/([a-f0-9-]+)$/.exec(page);
   const error = catalog.error || settings.error;
   useEffect(() => {
     const navigate = () => {
@@ -200,6 +203,12 @@ function App() {
           <Compare libraries={catalog.data.items} />
         ) : catalog.data && page === "search" ? (
           <FileSearch libraries={catalog.data.items} />
+        ) : catalog.data && duplicateRoute ? (
+          <Duplicates
+            key={page}
+            library={catalog.data.items.find((l) => l.id === duplicateRoute[1])}
+            snapshot={duplicateRoute[2]}
+          />
         ) : catalog.data && page.startsWith("libraries/") ? (
           <LibraryView
             key={page}

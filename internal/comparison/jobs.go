@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -19,6 +20,7 @@ var phases = [...]string{"reading", "indexing", "matching", "assigning", "summar
 type job struct {
 	phase     atomic.Uint32
 	initial   status
+	resolved  [2][]catalog.Snapshot
 	db        *sql.DB
 	file      string
 	progress  atomic.Int64
@@ -80,6 +82,12 @@ func (j *job) load(ctx context.Context, store *catalog.Store, c config.Config, s
 		return err
 	}
 	j.db.SetMaxOpenConns(1)
+	// Pending responses share the initial slices. Publish scoped totals only
+	// through the completed job after closing done.
+	for i := range sel.Sides {
+		sel.Sides[i] = slices.Clone(sel.Sides[i])
+	}
+	j.resolved = sel.Sides
 	return extract(ctx, j.db, sel, &j.progress)
 }
 

@@ -214,6 +214,7 @@ singlepart_etag_md5 = true
                 assert "md5" not in files[name] and files[name]["object"]["checksum_source"] == "unknown"
             overview, = [x for x in call("overview")["items"] if x["id"] == lib]
             assert overview["unique_verified_bytes"] == 0 and overview["unhashed"] == 2
+            assert overview["duplicates"] == 0 and not call("snapshots/" + latest + "/duplicates")["items"]
             assert call("search", hash=a["md5"])["items"][0]["snapshot_id"] == latest
             assert not call("search", hash=a["md5"], snapshot_id=job)["items"]
             local = home / "source"

@@ -134,6 +134,7 @@ func (s *Service) read(w http.ResponseWriter, r *http.Request) {
 			problem(w, 500, "comparison failed")
 			return
 		}
+		st.Source, st.Target = j.resolved[side], j.resolved[1-side]
 		st.State = "complete"
 		st.Phase = "complete"
 		st.Progress = j.progress.Load()

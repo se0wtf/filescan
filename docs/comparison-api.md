@@ -34,6 +34,22 @@ Omit `snapshot_id` or specify `"latest"` with a library ID for the latest comple
 
 The two selections are fixed together when the server accepts the job. A new scan, pruning or late delivery cannot change a page or the reverse comparison. The response includes both sets of resolved snapshots, their scope, dates, exclusions and totals. During computation, `state` and `outcome` are `pending`. The `processed` count tracks extracted observations and `phase` reports reading, indexing, matching, assigning or summarizing. Result requests during this period return the pending status.
 
+## Restrict a comparison before matching
+
+Each source or target choice can include `folders`. For example, to check two trees against one destination, post the following request.
+
+```json
+{
+  "source": [{"library_id":"DRIVE_A","folders":["Photos","Videos"]}],
+  "target": [{"library_id":"NAS","folders":["Backup"]}],
+  "mode": "exact"
+}
+```
+
+Omit `folders` for the whole library. Use snapshot-relative directory names without leading or trailing slashes. For a non-UTF-8 path, use an object containing `path_bytes` from the directory listing in place of a string. Null, empty lists, invalid paths and missing roots are rejected. An ancestor includes all descendants once. The same snapshot remains invalid across sides even with disjoint folders.
+
+Each selected tree contributes paths relative to its own root. Selections combine without positional pairing. The original paths remain available for display and result filters. The completed response reports canonical `folders` and `selected_totals` alongside original scan `totals` for restricted choices. No file contents are read during comparison. The result query parameter `folder` filters already computed findings and cannot change the matching scope.
+
 ## Understand coverage
 
 Every run computes both directions. Pass `reverse=true` to exchange the two fixed selections and `mode=content`, `copy` or `exact` to override the initial mode on a status or results request. These options apply to that request only.

@@ -3,6 +3,7 @@ package catalog
 import (
 	"context"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -54,6 +55,8 @@ func (j *Job) publish(ctx context.Context, summary scanner.Summary, keep int, co
 }
 
 type Snapshot struct {
+	Folders        FolderPaths      `json:"folders,omitempty"`
+	SelectedTotals *scanner.Summary `json:"selected_totals,omitempty"`
 	Header
 	Completed time.Time       `json:"completed_at"`
 	Pinned    bool            `json:"pinned"`
@@ -73,7 +76,7 @@ func (s *Store) View(ctx context.Context, id string, emit func(any) error) error
 	if err = emit(h); err != nil {
 		return err
 	}
-	return streamView(ctx, tx, seq, h, func(r scanner.Record, first string) error {
+	return streamView(ctx, tx, seq, h, nil, func(r scanner.Record, first string) error {
 		return emit(struct {
 			scanner.Record
 			First string    `json:"first_seen"`
@@ -82,10 +85,37 @@ func (s *Store) View(ctx context.Context, id string, emit func(any) error) error
 	})
 }
 
-func streamView(ctx context.Context, tx reader, seq int64, h Snapshot, emit func(scanner.Record, string) error) error {
+// A subtree uses the same component-bounded BLOB range as directory browsing.
+// Ancestor markers are looked up separately so a failed subtree read outside
+// the range can still prevent an unjustified absence claim.
+type viewRange struct {
+	root      string
+	ancestors []string
+}
+
+func streamView(ctx context.Context, tx reader, seq int64, h Snapshot, scope *viewRange, emit func(scanner.Record, string) error) error {
+	args := []any{h.Library.ID, seq, h.Mode}
+	bounds := ""
+	if scope != nil {
+		if scope.root != "" {
+			bounds = " AND v.path>=?4 AND v.path<?5"
+			args = append(args, []byte(scope.root+"/"), []byte(scope.root+"0"))
+		} else {
+			// JSON strings cannot round-trip arbitrary filesystem bytes.
+			for i, dir := range scope.ancestors {
+				scope.ancestors[i] = hex.EncodeToString([]byte(dir))
+			}
+			keys, err := json.Marshal(scope.ancestors)
+			if err != nil {
+				return err
+			}
+			bounds = ` AND v.path IN (SELECT unhex(value) FROM json_each(?4)) AND json_extract(v.record,'$.type') IN ('excluded','error')`
+			args = append(args, string(keys))
+		}
+	}
 	rows, err := tx.QueryContext(ctx, `SELECT v.record,p.proof,p.start,v.first_seen FROM versions v
  LEFT JOIN proofs p ON ?3!='quick' AND p.library=v.library AND p.path=v.path AND p.start<=?2 AND (p.stop IS NULL OR p.stop>?2)
- WHERE v.library=?1 AND v.start<=?2 AND (v.stop IS NULL OR v.stop>?2) ORDER BY v.path`, h.Library.ID, seq, h.Mode)
+ WHERE v.library=?1 AND v.start<=?2 AND (v.stop IS NULL OR v.stop>?2)`+bounds+" ORDER BY v.path", args...)
 	if err != nil {
 		return err
 	}

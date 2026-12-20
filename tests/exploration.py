@@ -59,6 +59,15 @@ def exercise(home):
         copy, = call("search", hash=hit["file"]["blake3"])["items"]
         assert copy["path"] == "copy" and copy["snapshot_id"] == after["scan_id"]
         snapshot = "snapshots/" + before["scan_id"]
+        group, = call(snapshot + "/duplicates")["items"]
+        assert group == {"example":"copy", "hash": hit["file"]["blake3"], "size": 5, "paths": 2}
+        query = dict(hash=group["hash"], size=5, limit=1)
+        first = call(snapshot + "/duplicates", **query)
+        second = call(snapshot + "/duplicates", cursor=first["next_cursor"], **query)
+        assert [x["path"] for x in first["items"] + second["items"]] == ["copy", hit["path"]]
+        assert not call("snapshots/" + after["scan_id"] + "/duplicates")["items"]
+        call("snapshots/missing/duplicates", status=404)
+        call(snapshot + "/duplicates", hash="bad", status=400)
         old, direct = call(snapshot + "/entries", sort="size", order="desc")["items"]
         assert (old["path"], old["files"], old["size"]) == ("old", 2, 6)
         assert direct["type"] == "entry" and direct["size"] == 5
@@ -101,12 +110,35 @@ def exercise(home):
         assert call("search", q="toto", presence="history")["items"] == [hit]
         call(snapshot + "/pin", {"pinned": False})
         assert not call("search", q="toto", presence="history")["items"]
+        call(snapshot + "/duplicates", status=404)
         call("libraries/" + lib + "/disable", {"disabled": True})
         assert call("libraries")["items"][0]["status"] == "disabled"
         call("libraries/" + lib + "/remove", {}, status=409)
         call("libraries/" + lib + "/remove", {"confirmed": True})
         assert not call("libraries")["items"]
         assert (home / "unplugged" / "copy").read_text() == "hello"
+
+    links = home / "links"
+    links.mkdir()
+    (links / "first").write_text("a")
+    os.link(links / "first", links / "alias")
+    (links / "independent").write_text("a")
+    for name in ("b", "c"):
+        (links / name).write_text("b")
+    verified = scan(links)
+    quick = scan(links, "--mode", "quick")
+    with serve(command, env) as settings:
+        base = settings.removesuffix("settings")
+        route = "snapshots/" + verified["scan_id"] + "/duplicates"
+        groups = call(route, limit=1)
+        group, = groups["items"]
+        assert group["paths"] == 3
+        pair, = call(route, limit=1, cursor=groups["next_cursor"])["items"]
+        assert pair["paths"] == 2
+        paths = call(route, hash=group["hash"], size=1)["items"]
+        assert [p["path"] for p in paths if p.get("shared_inode")] == ["alias", "first"]
+        assert call("snapshots/" + quick["scan_id"] + "/duplicates")["items"] == []
+        call("libraries/" + verified["library"]["id"] + "/remove", {"confirmed": True})
 
     nas = home / "nas"
     nas.mkdir()

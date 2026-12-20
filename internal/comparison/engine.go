@@ -22,11 +22,11 @@ PRAGMA journal_mode=OFF;
 PRAGMA synchronous=OFF;
 CREATE TABLE entry (
  id INTEGER PRIMARY KEY,side INTEGER,lib TEXT,scan TEXT,kind TEXT,
- path TEXT,norm_path TEXT,name TEXT,norm_name TEXT,ext TEXT,size INTEGER,b TEXT,md TEXT,physical TEXT,record TEXT
+ path TEXT,match_path TEXT,norm_path TEXT,name TEXT,norm_name TEXT,ext TEXT,size INTEGER,b TEXT,md TEXT,physical TEXT,record TEXT
 );`
 const indexes = `
 CREATE INDEX by_content ON entry(side,b,size);
-CREATE INDEX by_path ON entry(side,path);
+CREATE INDEX by_path ON entry(side,match_path);
 CREATE INDEX by_norm_path ON entry(side,norm_path);
 CREATE INDEX by_name ON entry(side,name,size,b,md);
 CREATE INDEX by_norm_name ON entry(side,norm_name,size,b,md);
@@ -36,6 +36,13 @@ CREATE INDEX by_kind ON entry(side,kind);
 `
 
 func extract(ctx context.Context, db *sql.DB, sel *catalog.Selection, progress *atomic.Int64) error {
+	for _, side := range sel.Sides {
+		for i := range side {
+			if len(side[i].Folders) > 0 {
+				side[i].SelectedTotals = new(scanner.Summary)
+			}
+		}
+	}
 	if _, err := db.ExecContext(ctx, schema); err != nil {
 		return err
 	}
@@ -44,15 +51,31 @@ func extract(ctx context.Context, db *sql.DB, sel *catalog.Selection, progress *
 		return err
 	}
 	defer tx.Rollback()
-	stmt, err := tx.PrepareContext(ctx, "INSERT INTO entry VALUES(NULL,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+	stmt, err := tx.PrepareContext(ctx, "INSERT INTO entry VALUES(NULL,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
 	if err != nil {
 		return err
 	}
 	defer stmt.Close()
-	err = sel.Stream(ctx, func(side int, h catalog.Snapshot, r scanner.Record) error {
+	err = sel.Stream(ctx, func(side int, h catalog.Snapshot, prefix string, r scanner.Record) error {
 		key := r.Path
 		if r.RawPath != nil {
 			key = string(r.RawPath)
+		}
+		// Keep the full path for presentation, filtering and physical identity.
+		relative := strings.TrimPrefix(key, prefix)
+		if t := h.SelectedTotals; t != nil {
+			switch r.Type {
+			case "entry":
+				t.Files++
+				t.Bytes += r.File.Size
+				if r.File.BLAKE3 == "" && r.File.MD5 != "" {
+					t.Checksums++
+				}
+			case "error":
+				t.Errors++
+			case "excluded":
+				t.Excluded++
+			}
 		}
 		var f scanner.File
 		if r.File != nil {
@@ -66,10 +89,10 @@ func extract(ctx context.Context, db *sql.DB, sel *catalog.Selection, progress *
 		if err != nil {
 			return err
 		}
-		normPath := nfcKey(key)
+		normPath := nfcKey(relative)
 		base := path.Base(key)
 		normName := nfcName(base)
-		_, err = stmt.ExecContext(ctx, side, h.Library.ID, h.ID, r.Type, key, normPath, base, normName, path.Ext(key), f.Size, f.BLAKE3, f.MD5, physical, string(raw))
+		_, err = stmt.ExecContext(ctx, side, h.Library.ID, h.ID, r.Type, key, relative, normPath, base, normName, path.Ext(key), f.Size, f.BLAKE3, f.MD5, physical, string(raw))
 		progress.Add(1)
 		return err
 	})
@@ -99,27 +122,27 @@ const probable = "(s.size=t.size AND NOT " + primary + " AND NOT " + secondary +
 // query and the copy edges query, which join target entries as t.
 
 // noRawMatch: no entry on the other side shares the exact raw path.
-const noRawMatch = `NOT EXISTS(SELECT 1 FROM entry r INDEXED BY by_path WHERE r.side=1-s.side AND r.path=s.path AND r.kind='entry')`
+const noRawMatch = `NOT EXISTS(SELECT 1 FROM entry r INDEXED BY by_path WHERE r.side=1-s.side AND r.match_path=s.match_path AND r.kind='entry')`
 
 // targetSpellings: distinct raw spellings on the other side sharing s's
 // normalized path. Repeated copies of one spelling across snapshots or
 // libraries count once; rows are never counted directly.
-const targetSpellings = `(SELECT count(DISTINCT c.path) FROM entry c INDEXED BY by_norm_path WHERE c.side=1-s.side AND c.norm_path=s.norm_path AND c.kind='entry')`
+const targetSpellings = `(SELECT count(DISTINCT c.match_path) FROM entry c INDEXED BY by_norm_path WHERE c.side=1-s.side AND c.norm_path=s.norm_path AND c.kind='entry')`
 
 // targetCollision: one snapshot on the other side holds two or more distinct
 // raw spellings that share s's normalized path.
-const targetCollision = `EXISTS(SELECT 1 FROM entry c INDEXED BY by_norm_path WHERE c.side=1-s.side AND c.norm_path=s.norm_path AND c.kind='entry' GROUP BY c.scan HAVING count(DISTINCT c.path)>1)`
+const targetCollision = `EXISTS(SELECT 1 FROM entry c INDEXED BY by_norm_path WHERE c.side=1-s.side AND c.norm_path=s.norm_path AND c.kind='entry' GROUP BY c.scan HAVING count(DISTINCT c.match_path)>1)`
 
 // sourceCollision: s's own snapshot holds another distinct raw spelling
 // sharing its normalized path, so a normalized match could let one target
 // entry satisfy two source observations.
-const sourceCollision = `EXISTS(SELECT 1 FROM entry c INDEXED BY by_norm_path WHERE c.side=s.side AND c.scan=s.scan AND c.norm_path=s.norm_path AND c.path!=s.path AND c.kind='entry')`
+const sourceCollision = `EXISTS(SELECT 1 FROM entry c INDEXED BY by_norm_path WHERE c.side=s.side AND c.scan=s.scan AND c.norm_path=s.norm_path AND c.match_path!=s.match_path AND c.kind='entry')`
 
 // sideCollision: any snapshot on s's own side holds another distinct raw
 // spelling sharing its normalized path. Copy pairing uses this stricter form
 // so one target unit can never satisfy two source units from independent
 // path groups.
-const sideCollision = `EXISTS(SELECT 1 FROM entry c INDEXED BY by_norm_path WHERE c.side=s.side AND c.norm_path=s.norm_path AND c.path!=s.path AND c.kind='entry')`
+const sideCollision = `EXISTS(SELECT 1 FROM entry c INDEXED BY by_norm_path WHERE c.side=s.side AND c.norm_path=s.norm_path AND c.match_path!=s.match_path AND c.kind='entry')`
 
 // normUnambiguous: a normalized fallback match is allowed: no snapshot on
 // either side collapses distinct spellings onto this key and at least one
@@ -140,7 +163,7 @@ func normMatch(conds string) string {
 // falls back to an unambiguous normalized path match.
 func pathMatch(conds string) string {
 	return `(` +
-		`EXISTS(SELECT 1 FROM entry t INDEXED BY by_path WHERE t.side=1-s.side AND t.path=s.path AND t.kind='entry' AND ` + conds + `)` +
+		`EXISTS(SELECT 1 FROM entry t INDEXED BY by_path WHERE t.side=1-s.side AND t.match_path=s.match_path AND t.kind='entry' AND ` + conds + `)` +
 		` OR (` + noRawMatch + ` AND ` + normUnambiguous + ` AND ` + normMatch(conds) + `)` +
 		`)`
 }
@@ -148,7 +171,7 @@ func pathMatch(conds string) string {
 // pathExists returns true when any entry on the other side matches by raw or
 // unambiguous normalized path.
 const pathExists = `(` +
-	`EXISTS(SELECT 1 FROM entry t INDEXED BY by_path WHERE t.side=1-s.side AND t.path=s.path AND t.kind='entry')` +
+	`EXISTS(SELECT 1 FROM entry t INDEXED BY by_path WHERE t.side=1-s.side AND t.match_path=s.match_path AND t.kind='entry')` +
 	` OR (` + noRawMatch + ` AND ` + normUnambiguous + `)` +
 	`)`
 

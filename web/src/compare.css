@@ -77,7 +77,7 @@
 .comparison [aria-pressed="true"] {
   color: var(--accent);
   border-color: var(--accent);
-  background: var(--mint);
+  background: var(--tint);
 }
 .coverage {
   display: grid;
@@ -137,7 +137,7 @@
 }
 .comparison .modified:not(section),
 .report.modified h2 {
-  color: light-dark(#a33e00, #ffae73);
+  color: light-dark(#974621, #f4b395);
 }
 .finding {
   font-weight: 600;
@@ -229,4 +229,70 @@
 }
 .branchLabel {
   min-width: 0;
+}
+
+.folder-choice,
+.folder-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.folder-choice {
+  margin-top: 10px;
+}
+.folder-choice small {
+  flex: 1 1 100px;
+}
+.folder-picker {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  margin-top: 12px;
+}
+.folder-picker .crumbs {
+  gap: 0;
+}
+.folder-picker .crumbs button {
+  color: var(--accent);
+  max-width: 100%;
+}
+.folder-options {
+  max-height: 40dvh;
+  overflow: auto;
+  padding: 5px;
+}
+.folder-option {
+  border-top: 1px solid var(--line);
+  padding: 5px 0;
+}
+.folder-option label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  cursor: pointer;
+}
+.folder-option label svg {
+  width: 18px;
+  color: var(--accent);
+}
+.folder-option label :is(input, svg) {
+  flex: none;
+}
+.folder-option .flat {
+  gap: 3px;
+}
+.selected-folders {
+  max-height: 16dvh;
+  overflow: auto;
+  padding: 5px;
+}
+.selected-folders button {
+  max-width: 100%;
+  border: 0;
+}
+.chosen-scope strong {
+  color: var(--fg);
+  margin-right: 12px;
 }

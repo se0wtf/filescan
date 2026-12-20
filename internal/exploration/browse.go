@@ -29,7 +29,7 @@ func link(o catalog.Observation) linked {
 }
 
 func (s *Service) directory(w http.ResponseWriter, r *http.Request) {
-	p, err := parsePage(r, "directory directory_bytes sort order")
+	p, err := parsePage(r, "directory directory_bytes sort order folders")
 	if err != nil {
 		fail(w, 400, err.Error())
 		return
@@ -44,7 +44,7 @@ func (s *Service) directory(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "expected asc or desc")
 		return
 	}
-	children, err := s.store.Directory(r.Context(), r.PathValue("id"), dir, p.Get("sort"), order == "desc", p.limit+1, p.offset)
+	children, err := s.store.Directory(r.Context(), r.PathValue("id"), dir, p.Get("sort"), order == "desc", p.Get("folders") == "true", p.limit+1, p.offset)
 	if errors.Is(err, catalog.ErrSelection) {
 		fail(w, 400, "invalid sort")
 		return

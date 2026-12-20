@@ -256,3 +256,100 @@ test("deep folders keep the file and review controls readable", async ({
   expect((await file.boundingBox())!.width).toBeGreaterThan(160);
   await inspect(page, info, "deep-folders");
 });
+
+test("inspect duplicate paths and compare selected folders", async ({
+  app: page,
+  home,
+}, info) => {
+  scan(home, "Envy", {
+    "Photos/2025/a.jpg": 11,
+    "Copy/a.jpg": 11,
+    "Archive/a.jpg": 11,
+    "Video/b.mov": 17,
+    "Other/c.txt": 23,
+    "Copy/c.txt": 23,
+  });
+  scan(home, "Backup", { "Saved/2025/a.jpg": 11, "Elsewhere/b.mov": 17 });
+  await page.reload();
+  await page.getByRole("link", { name: "Duplicates 3 on Envy" }).click();
+  await page.getByRole("button", { name: /3 paths/ }).click();
+  for (const path of ["Photos/2025/a.jpg", "Copy/a.jpg", "Archive/a.jpg"])
+    await expect(button(page, path)).toBeVisible();
+  await expect(button(page, "Copy path")).toHaveCount(3);
+  if (info.project.use.browserName === "chromium") {
+    await page
+      .context()
+      .grantPermissions(["clipboard-write", "clipboard-read"]);
+    await button(page, "Copy path").first().click();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+      "Archive/a.jpg",
+    );
+  }
+  await button(page, "dark theme").click();
+  await inspect(page, info, "duplicates");
+  await button(page, "Archive/a.jpg").click();
+  await expect(page.getByRole("dialog")).toContainText("Archive/a.jpg");
+  await page.keyboard.press("Escape");
+  await page.getByRole("link", { name: "Compare" }).click();
+  for (const [name, dirs] of [
+    ["Source Envy", ["Photos", "Video"]],
+    ["Target Backup", ["Saved"]],
+  ] as const) {
+    await page.getByLabel(name, { exact: true }).check();
+    await button(page, "Choose folders for " + name).click();
+    const dialog = page.getByRole("dialog");
+    for (const dir of dirs)
+      await dialog.getByRole("checkbox", { name: dir, exact: true }).check();
+    if (name === "Source Envy") await inspect(page, info, "folder-picker");
+    await button(page, "Apply folders").click();
+  }
+  await page.getByLabel("Comparison mode").selectOption("exact");
+  await button(page, "Run comparison").click();
+  await expect(
+    page.getByRole("heading", { name: "Missing files (on Backup)" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Video/b.mov", { exact: true }).first(),
+  ).toBeVisible();
+  await expect(page.getByText("Other/c.txt")).toHaveCount(0);
+  await inspect(page, info, "selected-results");
+  await button(page, "Reverse").click();
+  await expect(
+    page.getByRole("heading", { name: "Missing files (on Envy)" }),
+  ).toBeVisible();
+});
+
+test("choose nested roots, reset and name combined targets", async ({
+  app: page,
+  home,
+}) => {
+  scan(home, "Drive", { "Photos/Trips/a.jpg": 10, "Photos/Else/b.jpg": 20 });
+  scan(home, "NAS", { one: 1 });
+  scan(home, "Next", { two: 2 });
+  await page.reload();
+  await page.getByRole("link", { name: "Compare" }).click();
+  for (const name of ["Source Drive", "Target NAS", "Target Next"])
+    await page.getByLabel(name, { exact: true }).check();
+  await button(page, "Choose folders for Source Drive").click();
+  await button(page, "Open Photos, 2 files").click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("checkbox", { name: "Trips" }).press("Space");
+  await button(page, "Root").click();
+  await dialog.getByRole("checkbox", { name: "Photos" }).check();
+  await expect(button(page, "Remove Photos/Trips")).toHaveCount(0);
+  await button(page, "Whole library").click();
+  await button(page, "Open Photos, 2 files").click();
+  await dialog.getByRole("checkbox", { name: "Trips" }).check();
+  await button(page, "Apply folders").click();
+  await button(page, "Run comparison").click();
+  const heading = page.getByRole("heading", {
+    name: "Missing files (on NAS and Next)",
+  });
+  await expect(heading).toBeVisible();
+  await expect(
+    page.getByText("Photos/Trips/a.jpg", { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText("Photos/Else/b.jpg")).toHaveCount(0);
+  await button(page, "Folders").click();
+  await expect(heading).toBeVisible();
+});
