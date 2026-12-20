@@ -25,10 +25,12 @@ type Job struct {
 	Directory string
 	Offline   bool
 	Header
-	store     *Store
-	attempt   int
-	batch     []scanner.Record
-	lastFlush time.Time
+	store       *Store
+	attempt     int
+	batch       []scanner.Record
+	lastFlush   time.Time
+	writeBudget time.Duration
+	onWait      func()
 }
 
 func (s *Store) Start(ctx context.Context, l library.Library, scope scanner.Scope, directory string, offline bool) (*Job, error) {
@@ -127,21 +129,30 @@ func matches(f scanner.File, old *scanner.File) bool {
 }
 
 func (j *Job) Stage(r scanner.Record) error {
+	return j.StageContext(context.Background(), r)
+}
+
+func (j *Job) StageContext(ctx context.Context, r scanner.Record) error {
 	j.batch = append(j.batch, r)
 	if len(j.batch) >= 256 || time.Since(j.lastFlush) >= time.Second {
-		return j.Flush()
+		return j.FlushContext(ctx)
 	}
 	return nil
 }
 
 func (j *Job) Flush() error {
+	return j.FlushContext(context.Background())
+}
+
+func (j *Job) FlushContext(ctx context.Context) error {
 	if len(j.batch) == 0 {
 		return nil
 	}
-	tx, err := j.store.db.Begin()
+	tx, release, err := j.beginWrite(ctx)
 	if err != nil {
 		return err
 	}
+	defer release()
 	defer tx.Rollback()
 	var current bool
 	if err = tx.QueryRow("SELECT EXISTS(SELECT 1 FROM jobs WHERE library=? AND id=? AND attempt=?)", j.Library.ID, j.ID, j.attempt).Scan(&current); err != nil {

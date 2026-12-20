@@ -91,6 +91,8 @@ The JSON scope record includes `scan_id` and `library.id`. Save these IDs for th
 
 There is one unfinished scan per library at most. Checkpoints live in the catalog outside the source. After a crash, use `status` and `resume`. Reconnect the original storage at the recorded path first. A resume emits a new complete stream with the same scan ID. It rechecks metadata, skips content reads for matching saved entries (`checkpoint: true`), rereads changed files and drops obsolete paths. An interrupted file starts again from the beginning. Byte counts cover the current attempt.
 
+You can scan different libraries concurrently with one local catalog. If another writer blocks a checkpoint or publication, an active CLI scan or resume waits up to two minutes for that write. After five seconds the interactive terminal reports the wait. Press Ctrl+C to interrupt it. If the wait expires, use the printed `filescan resume SCAN_ID` command after the other writer finishes. Committed checkpoints survive. The last uncommitted batch may need rereading. This wait policy starts after the scan job is acquired and does not cover catalog startup or registration.
+
 Only successful publication changes the current snapshot. A completed scan can contain retryable errors. If enumeration fails for the root or no files are readable and there are errors, publication fails. If an empty result would replace a populated snapshot, inspect the mount and filters. Use `filescan resume SCAN_ID --yes` to recheck and confirm the empty result or `filescan cancel SCAN_ID` to discard the attempt. A first empty scan emits a warning.
 
 ### Local history

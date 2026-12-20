@@ -273,6 +273,13 @@ func execute(parent context.Context, store *catalog.Store, job *catalog.Job, kee
 	var progress scanner.Progress
 	done := make(chan struct{})
 	finishedScan := make(chan struct{})
+	waiting := make(chan struct{})
+	job.WaitForWrites(func() {
+		select {
+		case waiting <- struct{}{}:
+		case <-ctx.Done():
+		}
+	})
 	defer func() { cancel(nil); <-done }()
 	go func() {
 		defer close(done)
@@ -289,6 +296,10 @@ func execute(parent context.Context, store *catalog.Store, job *catalog.Job, kee
 				if err := job.Check(ctx); err != nil {
 					cancel(err)
 					return
+				}
+			case <-waiting:
+				if interactive && !c.Quiet && term.IsTerminal(int(os.Stderr.Fd())) {
+					fmt.Fprintln(os.Stderr, "\nWaiting for another catalog writer…")
 				}
 			case <-finalizing:
 				report.Stop()
@@ -310,9 +321,15 @@ func execute(parent context.Context, store *catalog.Store, job *catalog.Job, kee
 			}
 		}
 	}()
+	// Another worker can reach the serialized callback before scanner cancellation.
+	// Never submit a failed batch again, including during error cleanup.
+	var stageErr error
 	summary, err := scanner.Run(ctx, job.Library, job.Scope, job.Lookup, &progress, func(record scanner.Record) error {
-		if err := job.Stage(record); err != nil {
-			return err
+		if stageErr == nil {
+			stageErr = job.StageContext(ctx, record)
+		}
+		if stageErr != nil {
+			return stageErr
 		}
 		if c.Quiet || interactive {
 			return nil
@@ -323,12 +340,15 @@ func execute(parent context.Context, store *catalog.Store, job *catalog.Job, kee
 		if !errors.Is(err, context.Canceled) {
 			log.Error().Msg("scan interrupted before publication")
 		}
-		return errors.Join(err, job.Flush())
+		if stageErr != nil || ctx.Err() != nil {
+			return err
+		}
+		return errors.Join(err, job.FlushContext(ctx))
 	}
 	select {
 	case finishedScan <- struct{}{}:
 	case <-ctx.Done():
-		return errors.Join(context.Cause(ctx), job.Flush())
+		return context.Cause(ctx)
 	}
 	if summary.Files == 0 {
 		log.Warn().Msg("No eligible files found. Check the mount and scan filters.")

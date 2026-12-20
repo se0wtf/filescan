@@ -151,7 +151,7 @@ func (j *Job) export(ctx context.Context, tmp string, totals scanner.Summary, fi
 
 func (j *Job) Finalize(ctx context.Context, summary scanner.Summary, keep int, confirmed bool) (Delivery, error) {
 	d := Delivery{ID: j.ID}
-	if err := j.Flush(); err != nil {
+	if err := j.FlushContext(ctx); err != nil {
 		return d, err
 	}
 	if err := j.store.ProtectOutput(filepath.Join(j.Directory, ".output"), []string{j.Library.Root.Path}); err != nil {
