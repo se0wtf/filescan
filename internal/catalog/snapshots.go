@@ -23,13 +23,14 @@ func (j *Job) PublishServer(ctx context.Context, summary scanner.Summary, keep i
 // verification advances the evidence without copying the entry. Quick views
 // never join historical proofs into their current observations.
 func (j *Job) publish(ctx context.Context, summary scanner.Summary, keep int, confirmed bool, finished time.Time, tmp string, d Delivery) error {
-	if err := j.Flush(); err != nil {
+	if err := j.FlushContext(ctx); err != nil {
 		return err
 	}
-	tx, err := j.store.db.BeginTx(ctx, nil)
+	tx, release, err := j.beginWrite(ctx)
 	if err != nil {
 		return err
 	}
+	defer release()
 	defer tx.Rollback()
 	lib := j.Library.ID
 	if err = j.apply(ctx, tx, summary, confirmed, finished); err != nil {
