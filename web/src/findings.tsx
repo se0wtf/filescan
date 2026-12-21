@@ -1,3 +1,4 @@
+import { HideFolder } from "./hide";
 import { folderSummary } from "./folders";
 import { createContext, Fragment, useContext, useState } from "react";
 import {
@@ -216,13 +217,24 @@ function Evidence({ entry }: { entry: Entry }) {
 }
 function Candidates({ entry }: { entry: Entry }) {
   const { base, query } = useContext(Review)!;
-  const page = usePage<Entry>(
-    base + "/candidates?entry=" + entry.id + "&probable=" + query.probable,
+  const page = usePage<Entry, { hidden?: number }>(
+    base +
+      "/candidates?entry=" +
+      entry.id +
+      "&probable=" +
+      query.probable +
+      (query.hide ? "&hide=" + encodeURIComponent(query.hide) : ""),
   );
   return (
     <div>
       <h3>Evidence on the other side</h3>
-      {page.data && !page.items.length && (
+      {page.data?.hidden && (
+        <p>
+          Hidden evidence · {page.data.hidden} matching{" "}
+          {page.data.hidden === 1 ? "path" : "paths"} hidden by rules.
+        </p>
+      )}
+      {page.data && !page.items.length && !page.data.hidden && (
         <p>No matching evidence in this view.</p>
       )}
       {page.items.map((row) => (
@@ -261,6 +273,7 @@ function FileLine({ entry }: { entry: Entry }) {
         </small>
       </button>
       <div className="row">
+        <HideFolder item={entry} library={entry.library_id} />
         {entry.findings
           ?.filter(
             (n) =>
@@ -321,6 +334,7 @@ function FolderLine({
           </small>
         </div>
         <div>
+          {!direct && <HideFolder item={folder} library={library_id} folder />}
           {folder.missing.count > 0 && (
             <div className="missing">
               {folder.missing.count} missing · {bytes(folder.missing.bytes)}
@@ -391,7 +405,13 @@ function Results({
         </div>
       )}
       {subtitle && <p>Target folders · {subtitle}</p>}
-      {page.data && !page.data.total.count && <p>No results in this view.</p>}
+      {page.data && !page.data.total.count && (
+        <p>
+          {params.hide
+            ? "No visible results. Path rules are active."
+            : "No results in this view."}
+        </p>
+      )}
       <div className="findingList">
         {visible.map((row, i) => (
           <Fragment

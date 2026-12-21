@@ -359,6 +359,7 @@ function Session({
           </details>
           {job.state === "complete" ? (
             <Report
+              key={id}
               job={job}
               base={"comparisons/" + id}
               reverse={job.reverse}

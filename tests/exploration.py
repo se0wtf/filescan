@@ -133,6 +133,16 @@ def exercise(home):
         groups = call(route, limit=1)
         group, = groups["items"]
         assert group["paths"] == 3
+        lib = verified["library"]["id"]
+        hide = json.dumps({lib: [{"pattern": "alias"}, {"pattern": "b"}]})
+        visible = call(route, hide=hide, limit=1)
+        assert [g["paths"] for g in visible["items"]] == [2] and "next_cursor" not in visible
+        members = dict(hash=group["hash"], size=1, hide=hide, limit=1)
+        one = call(route, **members)
+        two = call(route, cursor=one["next_cursor"], **members)
+        assert [p["path"] for p in one["items"] + two["items"]] == ["first", "independent"]
+        call(route, hide=hide, limit=1, cursor=groups["next_cursor"], status=400)
+        call(route, hide=json.dumps({lib: [{"pattern": "../*"}]}), status=400)
         pair, = call(route, limit=1, cursor=groups["next_cursor"])["items"]
         assert pair["paths"] == 2
         paths = call(route, hash=group["hash"], size=1)["items"]

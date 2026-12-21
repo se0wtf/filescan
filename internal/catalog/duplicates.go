@@ -3,6 +3,8 @@ package catalog
 import (
 	"context"
 	"database/sql"
+
+	"github.com/se0wtf/filescan/internal/hide"
 )
 
 type DuplicateGroup struct {
@@ -26,9 +28,10 @@ const verifiedPaths = ` FROM snapshots s
  JOIN ` + proofJoin + `
  WHERE s.id=? AND json_extract(p.proof,'$.blake3') IS NOT NULL`
 
-func (s *Store) DuplicateGroups(ctx context.Context, id string, limit, offset int) ([]DuplicateGroup, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT json_extract(p.proof,'$.blake3') digest,e.size,count(*) copies,min(v.path)`+verifiedPaths+
-		` GROUP BY digest,e.size HAVING count(*)>1 ORDER BY copies DESC,e.size DESC,digest LIMIT ? OFFSET ?`, id, limit, offset)
+func (s *Store) DuplicateGroups(ctx context.Context, id string, limit, offset int, filter hide.Filter) ([]DuplicateGroup, error) {
+	where, args := visiblePaths(id, filter)
+	rows, err := s.db.QueryContext(ctx, `SELECT json_extract(p.proof,'$.blake3') digest,e.size,count(*) copies,min(v.path)`+where+
+		` GROUP BY digest,e.size HAVING count(*)>1 ORDER BY copies DESC,e.size DESC,digest LIMIT ? OFFSET ?`, append(args, limit, offset)...)
 	if err != nil {
 		return nil, err
 	}
@@ -48,9 +51,10 @@ func (s *Store) DuplicateGroups(ctx context.Context, id string, limit, offset in
 	return items, err
 }
 
-func (s *Store) DuplicatePaths(ctx context.Context, id, hash string, size int64, limit, offset int) ([]DuplicatePath, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT v.path,coalesce(json_extract(v.record,'$.file.inode'),''),count(*) OVER (PARTITION BY json_extract(v.record,'$.file.inode'))`+verifiedPaths+
-		` AND json_extract(p.proof,'$.blake3')=? AND e.size=? ORDER BY v.path LIMIT ? OFFSET ?`, id, hash, size, limit, offset)
+func (s *Store) DuplicatePaths(ctx context.Context, id, hash string, size int64, limit, offset int, filter hide.Filter) ([]DuplicatePath, error) {
+	where, args := visiblePaths(id, filter)
+	rows, err := s.db.QueryContext(ctx, `SELECT v.path,coalesce(json_extract(v.record,'$.file.inode'),''),count(*) OVER (PARTITION BY json_extract(v.record,'$.file.inode'))`+where+
+		` AND json_extract(p.proof,'$.blake3')=? AND e.size=? ORDER BY v.path LIMIT ? OFFSET ?`, append(args, hash, size, limit, offset)...)
 	if err != nil {
 		return nil, err
 	}
@@ -69,4 +73,11 @@ func (s *Store) DuplicatePaths(ctx context.Context, id, hash string, size int64,
 		return nil, sql.ErrNoRows
 	}
 	return items, err
+}
+
+func visiblePaths(id string, filter hide.Filter) (string, []any) {
+	if filter == 0 {
+		return verifiedPaths, []any{id}
+	}
+	return verifiedPaths + " AND path_visible(?,s.library,v.path)", []any{id, int64(filter)}
 }

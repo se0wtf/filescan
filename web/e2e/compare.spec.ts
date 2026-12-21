@@ -353,3 +353,103 @@ test("choose nested roots, reset and name combined targets", async ({
   await button(page, "Folders").click();
   await expect(heading).toBeVisible();
 });
+
+test("hide paths across duplicates and compare without changing coverage", async ({
+  app: page,
+  home,
+}, info) => {
+  scan(home, "Drive", {
+    "Documents/a": 11,
+    "Copy/a": 11,
+    "Photos/a": 11,
+    "Documents/lost": 7,
+  });
+  scan(home, "Backup", { "Saved/a": 11 });
+  await page.reload();
+  await page.getByRole("link", { name: "Duplicates 2 on Drive" }).click();
+  await page.getByRole("button", { name: /3 paths/ }).click();
+  await button(page, "Hide this folder").first().click();
+  await expect(page.getByRole("button", { name: /2 paths/ })).toBeVisible();
+  await button(page, "Undo").click();
+  await expect(page.getByRole("button", { name: /3 paths/ })).toBeVisible();
+  await page.locator(".hidePaths summary").press("Enter");
+  const pattern = page.getByLabel("Hide pattern for Drive");
+  await pattern.fill("Documents/*");
+  await pattern.press("Enter");
+  await expect(page.getByRole("button", { name: /2 paths/ })).toBeVisible();
+  await inspect(page, info, "hidden-duplicates");
+  await page.reload();
+  await expect(page.getByRole("button", { name: /2 paths/ })).toBeVisible();
+  await page.getByRole("link", { name: "Compare" }).click();
+  for (const label of ["Source Drive", "Target Backup"])
+    await page.getByLabel(label, { exact: true }).check();
+  await button(page, "Run comparison").click();
+  await expect(page.locator(".report.missing")).toContainText(
+    "No visible results",
+  );
+  await expect(button(page, "Missing · 1")).toBeVisible();
+  await page.locator(".hidePaths summary").click();
+  const target = page.getByLabel("Hide pattern for Backup");
+  await target.fill("Saved/*");
+  await target.press("Enter");
+  await page.getByRole("combobox", { name: "Finding" }).selectOption("all");
+  await expect(page.getByText("Documents/lost", { exact: true })).toHaveCount(
+    0,
+  );
+  await page.getByText("Photos/a", { exact: true }).click();
+  await expect(page.getByRole("dialog")).toContainText("Hidden evidence");
+  await page.keyboard.press("Escape");
+  await inspect(page, info, "hidden-compare");
+  await button(page, "Clear all").first().click();
+  await expect(page.getByText("Documents/lost", { exact: true })).toBeVisible();
+  await button(page, "Folders").click();
+  await page
+    .locator(".findingRow")
+    .filter({ hasText: "Documents" })
+    .getByText("Hide this folder")
+    .click();
+  await expect(button(page, "Expand Documents")).toHaveCount(0);
+  await button(page, "Undo").click();
+  await expect(button(page, "Expand Documents")).toBeVisible();
+});
+
+test("hide rules follow snapshots in one browser and leave search and browse intact", async ({
+  app: page,
+  home,
+  browser,
+}) => {
+  scan(home, "Drive", { "Documents/toto.txt": 11, "Copy/a": 11 });
+  await page.reload();
+  const duplicates = page.getByRole("link", { name: "Duplicates 1 on Drive" });
+  await duplicates.click();
+  const first = page.url();
+  await page.locator(".hidePaths summary").click();
+  const input = page.getByLabel("Hide pattern for Drive");
+  await input.fill("../*");
+  await input.press("Enter");
+  await expect(page.getByRole("alert")).toContainText("relative path");
+  await input.fill("Documents/*");
+  await input.press("Enter");
+  await expect(page.getByText(/No duplicate groups visible/)).toBeVisible();
+  const fresh = await browser.newPage();
+  try {
+    await fresh.goto(first);
+    await expect(fresh.getByRole("button", { name: /2 paths/ })).toBeVisible();
+  } finally {
+    await fresh.close();
+  }
+  scan(home, "Drive", { "other.txt": 17 });
+  await page.getByRole("link", { name: "Back to dashboard" }).click();
+  await page.reload();
+  await duplicates.click();
+  await expect(page).not.toHaveURL(first);
+  await expect(page.getByText(/No duplicate groups visible/)).toBeVisible();
+  await page.getByRole("link", { name: "Back to dashboard" }).click();
+  await page.getByRole("link", { name: "Browse" }).click();
+  await button(page, "Documents").click();
+  await expect(button(page, "toto.txt")).toBeVisible();
+  await page.getByRole("link", { name: "Search", exact: true }).click();
+  await page.getByRole("searchbox", { name: "Filename" }).fill("toto.txt");
+  await button(page, "Search files").click();
+  await expect(button(page, "Documents/toto.txt").first()).toBeVisible();
+});

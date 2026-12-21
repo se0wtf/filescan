@@ -23,6 +23,21 @@ A search inside a folder covers that folder and its descendants in the selected 
 
 Open **Duplicates** on a library card. Each group shares one BLAKE3 hash and file size in the displayed snapshot. A group with three paths contributes two duplicates. Expand the group to see all three paths, including the example used for its heading. Select any path for file details or use **Copy path**. The first path is simply first in byte order. Hard links share storage, so the duplicate count cannot predict how much space deleting a path would free.
 
+## Hide paths during review
+
+Open **Hide paths** in Duplicates or a completed comparison. Add one pattern at a time under the library name. Any matching rule hides a path. Patterns are case-sensitive and use the original path from the library root, even when comparing selected folders.
+
+| Pattern | Hidden paths |
+|---|---|
+| `Documents/*` | Everything below the top-level Documents folder, including nested files |
+| `**/Documents/*` | Everything below any folder named Documents |
+| `Photos/*/raw/*` | Everything in raw folders one level below Photos |
+| `*.tmp` | Filenames ending in .tmp anywhere |
+
+**Hide this folder** hides the folder or a file’s parent by literal name, even if it contains a star. **Undo** reverses the last addition. Open **Hide paths** to remove individual rules or **Clear all** for one library. This browser remembers rules across snapshots and both views. The server receives them with result requests. They never alter scans, inventory browsing or global search.
+
+Duplicates counts only visible paths and drops groups with fewer than two. Dashboard counts stay unchanged. Compare keeps the original coverage, findings and tab totals. A hidden destination copy still counts. Open file evidence to see how many matching paths are hidden. Use folder selection before running a comparison to restrict which files can prove coverage.
+
 ## Compare drives with the NAS
 
 1. Open **Compare**. Under **Source**, check the drives with files you expect to find. Under **Target**, check the NAS or any combination of backups. You can unplug the drives after their inventories reach the server.
