@@ -47,7 +47,7 @@ func parseWindow(r *http.Request) (window, error) {
 			if err != nil || w.limit < 1 || w.limit > 200 {
 				return w, badQuery
 			}
-		case "mode", "cursor", "entry", "view", "folder", "folder_bytes", "library_id", "extension", "finding", "sort":
+		case "hide", "mode", "cursor", "entry", "view", "folder", "folder_bytes", "library_id", "extension", "finding", "sort":
 		default:
 			return w, badQuery
 		}

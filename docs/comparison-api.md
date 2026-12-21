@@ -92,3 +92,7 @@ Each row has a numeric job-local `id`, a library and snapshot ID, the original s
 The server runs up to two comparisons concurrently and keeps up to 16 jobs in total. Additional requests receive HTTP 503 at capacity. Completed jobs expire after 30 minutes or on service shutdown. Use `DELETE /api/v1/comparisons/{id}` to discard a completed job sooner. This only removes temporary results.
 
 Allow local disk space beside the catalog for each comparison's private SQLite working file, including its selected metadata and indexes. The service releases its catalog read transaction after extraction. An abrupt process kill can leave an orphaned `.comparison-*` file. No comparison is reopened on restart.
+
+## Hide paths after matching
+
+Both `results` and `candidates` accept the [hide query parameter](exploration-api.md#hide-paths-when-inspecting-duplicates). Each rule applies to its library's original paths in either direction. Filtered page totals and folder summaries reflect visible rows. Job totals, evidence classification and coverage remain unchanged. Candidate pages include a positive `hidden` count when rules remove matches, even if no items remain. Changing rules invalidates cursors and reuses the same job.

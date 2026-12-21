@@ -1,3 +1,4 @@
+import { Hidden, HideControls, useHiddenPaths } from "./hide";
 import { useState } from "react";
 import { Files, FolderTree } from "lucide-react";
 import { bytes } from "./common";
@@ -103,7 +104,9 @@ export function Report({
   const [probable, show] = useState(true);
   const review = useReview();
   const snapshots = [...job.source, ...job.target];
-  const query = {
+  const hidden = useHiddenPaths(snapshots.map((s) => s.library));
+  const query: Record<string, string> = {
+    ...(hidden.raw ? { hide: hidden.raw } : {}),
     mode,
     reverse: String(reverse),
     library_id: library,
@@ -137,136 +140,145 @@ export function Report({
   const scopedSort =
     folders && ["directory", "extension"].includes(sort) ? "path" : sort;
   return (
-    <Review.Provider
-      value={{
-        ...review,
-        base,
-        snapshots,
-        folderScope,
-        mode,
-        query,
-        sort: scopedSort,
-      }}
-    >
-      <CoverageSummary job={job} />
-      <div className="bar">
-        <div className="row">
-          {(
-            [
-              ["losses", "Missing", s.missing_files.count],
-              ["modified", "Modified", s.modified.count],
-              ["extra", "Extra", job.extra.count],
-            ] as const
-          ).map(([id, label, total]) => (
-            <button
-              key={id}
-              aria-pressed={selected === id}
-              onClick={() => filter(id)}
-            >
-              {label} · {total}
-            </button>
-          ))}
-        </div>
-        <div className="row">
-          <button aria-pressed={!folders} onClick={() => view(false)}>
-            <Files />
-            Files
-          </button>
-          <button aria-pressed={folders} onClick={() => view(true)}>
-            <FolderTree />
-            Folders
-          </button>
-        </div>
-      </div>
-      <form
-        className="reportFilters"
-        onSubmit={(e) => {
-          e.preventDefault();
-          apply(String(new FormData(e.currentTarget).get("extension") || ""));
+    <Hidden.Provider value={hidden}>
+      <Review.Provider
+        value={{
+          ...review,
+          base,
+          snapshots,
+          folderScope,
+          mode,
+          query,
+          sort: scopedSort,
         }}
       >
-        <label>
-          Finding
-          <select value={selected} onChange={(e) => filter(e.target.value)}>
-            <option value="losses">Missing review</option>
-            {options.map((id) => (
-              <option key={id} value={id}>
-                {labels[id]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Library
-          <select value={library} onChange={(e) => pick(e.target.value)}>
-            <option value="">All libraries</option>
-            {[
-              ...new Map(
-                snapshots.map((s) => [s.library.id, s.library]),
-              ).values(),
-            ].map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Sort or group
-          <select value={scopedSort} onChange={(e) => order(e.target.value)}>
-            <option value="path">Path</option>
-            <option value="size">Largest first</option>
-            <option value="library">By library</option>
-            {!folders && (
-              <>
-                <option value="directory">By directory</option>
-                <option value="extension">By extension</option>
-              </>
-            )}
-          </select>
-        </label>
-        <label>
-          Extension
-          <input name="extension" placeholder=".jpg" />
-        </label>
-        <button>Apply</button>
-      </form>
-      <div className="row reviewActions">
-        <label>
-          <input
-            type="checkbox"
-            checked={probable}
-            onChange={(e) => {
-              show(e.target.checked);
-              if (["probable", "ambiguous"].includes(selected))
-                filter("losses");
-            }}
-          />{" "}
-          Show probable matches
-        </label>
-        <label>
-          <input
-            type="checkbox"
-            checked={review.hide}
-            onChange={(e) => review.setHide(e.target.checked)}
-          />{" "}
-          Hide acknowledged
-        </label>
-        {review.marks.length > 0 && (
-          <button className="flat" onClick={() => review.set([])}>
-            Undo all ({review.marks.length})
-          </button>
+        <CoverageSummary job={job} />
+        <HideControls />
+        {hidden.count > 0 && (
+          <p>
+            Coverage and tab totals include hidden paths. Lists and folder
+            summaries show visible paths only.
+          </p>
         )}
-      </div>
-      {sections.map((name) => (
-        <Findings
-          key={name}
-          finding={name}
-          folders={folders}
-          targets={job.target}
-        />
-      ))}
-      <FileEvidence />
-    </Review.Provider>
+        <div className="bar">
+          <div className="row">
+            {(
+              [
+                ["losses", "Missing", s.missing_files.count],
+                ["modified", "Modified", s.modified.count],
+                ["extra", "Extra", job.extra.count],
+              ] as const
+            ).map(([id, label, total]) => (
+              <button
+                key={id}
+                aria-pressed={selected === id}
+                onClick={() => filter(id)}
+              >
+                {label} · {total}
+              </button>
+            ))}
+          </div>
+          <div className="row">
+            <button aria-pressed={!folders} onClick={() => view(false)}>
+              <Files />
+              Files
+            </button>
+            <button aria-pressed={folders} onClick={() => view(true)}>
+              <FolderTree />
+              Folders
+            </button>
+          </div>
+        </div>
+        <form
+          className="reportFilters"
+          onSubmit={(e) => {
+            e.preventDefault();
+            apply(String(new FormData(e.currentTarget).get("extension") || ""));
+          }}
+        >
+          <label>
+            Finding
+            <select value={selected} onChange={(e) => filter(e.target.value)}>
+              <option value="losses">Missing review</option>
+              {options.map((id) => (
+                <option key={id} value={id}>
+                  {labels[id]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Library
+            <select value={library} onChange={(e) => pick(e.target.value)}>
+              <option value="">All libraries</option>
+              {[
+                ...new Map(
+                  snapshots.map((s) => [s.library.id, s.library]),
+                ).values(),
+              ].map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Sort or group
+            <select value={scopedSort} onChange={(e) => order(e.target.value)}>
+              <option value="path">Path</option>
+              <option value="size">Largest first</option>
+              <option value="library">By library</option>
+              {!folders && (
+                <>
+                  <option value="directory">By directory</option>
+                  <option value="extension">By extension</option>
+                </>
+              )}
+            </select>
+          </label>
+          <label>
+            Extension
+            <input name="extension" placeholder=".jpg" />
+          </label>
+          <button>Apply</button>
+        </form>
+        <div className="row reviewActions">
+          <label>
+            <input
+              type="checkbox"
+              checked={probable}
+              onChange={(e) => {
+                show(e.target.checked);
+                if (["probable", "ambiguous"].includes(selected))
+                  filter("losses");
+              }}
+            />{" "}
+            Show probable matches
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={review.hide}
+              onChange={(e) => review.setHide(e.target.checked)}
+            />{" "}
+            Hide acknowledged
+          </label>
+          {review.marks.length > 0 && (
+            <button className="flat" onClick={() => review.set([])}>
+              Undo all ({review.marks.length})
+            </button>
+          )}
+        </div>
+        {sections.map((name) => (
+          <Findings
+            key={name}
+            finding={name}
+            folders={folders}
+            targets={job.target}
+          />
+        ))}
+        <FileEvidence />
+      </Review.Provider>
+    </Hidden.Provider>
   );
 }

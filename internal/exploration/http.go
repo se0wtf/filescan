@@ -20,6 +20,7 @@ import (
 
 	"github.com/se0wtf/filescan/internal/catalog"
 	"github.com/se0wtf/filescan/internal/config"
+	"github.com/se0wtf/filescan/internal/hide"
 )
 
 type Service struct {
@@ -208,14 +209,20 @@ func (s *Service) search(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Service) duplicates(w http.ResponseWriter, r *http.Request) {
-	p, err := parsePage(r, "hash size")
+	p, err := parsePage(r, "hash size hide")
 	if err != nil {
 		fail(w, 400, err.Error())
 		return
 	}
 	id := r.PathValue("id")
+	filter, err := hide.Parse(p.Get("hide"))
+	if err != nil {
+		fail(w, 400, err.Error())
+		return
+	}
+	defer filter.Close()
 	if !p.Has("hash") && !p.Has("size") {
-		groups, err := s.store.DuplicateGroups(r.Context(), id, p.limit+1, p.offset)
+		groups, err := s.store.DuplicateGroups(r.Context(), id, p.limit+1, p.offset, filter)
 		if err != nil {
 			readError(w, err)
 			return
@@ -230,7 +237,7 @@ func (s *Service) duplicates(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "expected BLAKE3 hash and byte size")
 		return
 	}
-	paths, err := s.store.DuplicatePaths(r.Context(), id, strings.ToLower(hash), size, p.limit+1, p.offset)
+	paths, err := s.store.DuplicatePaths(r.Context(), id, strings.ToLower(hash), size, p.limit+1, p.offset, filter)
 	if err != nil {
 		readError(w, err)
 		return

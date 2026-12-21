@@ -1059,3 +1059,35 @@ textarea::placeholder {
     justify-self: start;
   }
 }
+.hidePaths {
+  margin: 12px 0;
+  padding: 10px 14px;
+  background: var(--shade);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+.hidePaths summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--accent);
+}
+.hidePaths form {
+  padding: 8px 0;
+}
+.hidePaths .row {
+  flex-wrap: wrap;
+  align-items: end;
+}
+.hidePaths :is(label, input, button) {
+  max-width: 100%;
+  min-width: 0;
+  white-space: normal;
+}
+.hidePaths input {
+  display: block;
+}
+button.hideFolder {
+  color: var(--accent);
+  font-size: 0.9rem;
+}

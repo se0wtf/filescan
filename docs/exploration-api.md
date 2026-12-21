@@ -97,3 +97,13 @@ Back up the catalog before upgrading. The first open upgrades schema 4 to 5 in a
 `GET /snapshots/{id}/duplicates` returns groups ordered by descending number of paths, descending file size and then digest. Each item includes `hash` (BLAKE3), `size` in bytes, `paths` and an `example` path. The dashboard counts the sum of `paths - 1` across groups. Quick and checksum-only observations provide no verified duplicates.
 
 Use `GET /snapshots/{id}/duplicates?hash=HEX&size=BYTES` to fetch the group's paths in byte order. Entries include `path_bytes` for non-UTF-8 names and `shared_inode` for known hard-link aliases. Use the normal entry endpoint for details. Both listings support `limit` and `cursor` independently. A pruned snapshot returns HTTP 404.
+
+## Hide paths when inspecting duplicates
+
+Both duplicate group and member requests accept an optional URL-encoded `hide` JSON object keyed by library ID. Use the same rules on both requests and reset the cursor on edits.
+
+```json
+{"LIBRARY_ID":[{"pattern":"Documents/*"},{"folder":"Photos/A*"}]}
+```
+
+A `folder` value is literal. A `pattern` uses the [review syntax](web.md#hide-paths-during-review). Use relative paths without empty, dot or parent segments. The limits are 64 rules per library, 1,024 UTF-8 bytes per value and 32 KiB of decoded JSON per request. Filters run before grouping and pagination. Omit the parameter to restore the complete view.

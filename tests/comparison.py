@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from urllib.parse import urlencode
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -157,6 +158,20 @@ def exercise(home):
         assert wait(scoped, "?reverse=true")["source"][0]["folders"] == ["Backup"]
         assert scoped["summary"]["exact_short"]["count"] == 1
         assert not results(scoped, "?finding=extra")["items"]
+        hidden = urlencode({"hide": json.dumps({
+            left["library_id"]: [{"pattern": "Videos/*"}],
+            right["library_id"]: [{"folder": "Backup"}],
+        })})
+        for mode in ("content", "copy", "exact"):
+            query = f"?{hidden}&mode={mode}"
+            assert results(scoped, query)["total"]["count"] == 0
+            folders = results(scoped, query + "&view=folders&finding=all")
+            assert [x["path"] for x in folders["items"]] == ["Photos"]
+            assert not results(scoped, query + "&reverse=true&finding=all")["items"]
+            row, = results(scoped, query + "&finding=exact")["items"]
+            evidence = call(f'/{scoped["id"]}/candidates?entry={row["id"]}&{hidden}')
+            assert not evidence["items"] and evidence["hidden"] == 1
+        assert wait(scoped)["summary"] == scoped["summary"]
         missing_id = results(scoped)["items"][0]["id"]
         assert not call(f'/{scoped["id"]}/candidates?entry={missing_id}')["items"]
         call("/" + scoped["id"], method="DELETE")

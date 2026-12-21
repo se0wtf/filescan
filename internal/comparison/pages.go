@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/se0wtf/filescan/internal/hide"
 	"github.com/se0wtf/filescan/internal/scanner"
 )
 
@@ -18,9 +19,10 @@ type file struct {
 	Evidence string   `json:"evidence,omitempty"`
 }
 type page struct {
-	Total Amount `json:"total"`
-	Next  string `json:"next,omitempty"`
-	Items any    `json:"items"`
+	Hidden int64  `json:"hidden,omitempty"`
+	Total  Amount `json:"total"`
+	Next   string `json:"next,omitempty"`
+	Items  any    `json:"items"`
 }
 
 // Keep each displayed finding and its selection predicate together. Only
@@ -68,6 +70,15 @@ func (j *job) results(r *http.Request, side int, mode string, w window) (page, e
 	s, err := selectRows(r.URL.Query(), side, mode)
 	if err != nil {
 		return p, err
+	}
+	filter, err := hide.Parse(r.URL.Query().Get("hide"))
+	if err != nil {
+		return p, badQuery
+	}
+	defer filter.Close()
+	if filter != 0 {
+		s.scope += " AND path_visible(?,lib,path)"
+		s.args = append(s.args, int64(filter))
 	}
 	ctx := r.Context()
 	where := s.scope + " AND (" + s.filter + ")"
@@ -126,15 +137,17 @@ WITH possible AS (
  UNION SELECT t.id FROM entry s JOIN entry t INDEXED BY by_content ON t.side=1-s.side AND t.b=s.b AND t.size=s.size WHERE s.id=?1 AND s.b!=''
  UNION SELECT t.id FROM entry s JOIN entry t INDEXED BY by_md ON t.side=1-s.side AND t.md=s.md AND t.size=s.size WHERE s.id=?1 AND s.md!=''
  UNION SELECT t.id FROM entry s JOIN entry t INDEXED BY by_norm_name ON t.side=1-s.side AND t.norm_name=s.norm_name AND t.size=s.size WHERE s.id=?1 AND ?2
-), candidates AS (SELECT t.id,t.lib,t.scan,t.size, CASE
+), candidates AS (SELECT t.id,t.lib,t.scan,t.size,t.path, CASE
  WHEN (s.match_path=t.match_path OR s.norm_path=t.norm_path) AND ` + conflict + ` THEN 'modified'
  WHEN s.size=t.size AND s.b!='' AND s.b=t.b THEN 'blake3'
  WHEN ` + checksum + ` THEN 'md5_size'
  WHEN ` + probable + ` AND ?2 THEN CASE WHEN s.match_path=t.match_path OR s.norm_path=t.norm_path THEN 'path_size' ELSE 'filename_size' END
  END evidence
  FROM possible p JOIN entry t ON t.id=p.id JOIN entry s ON s.id=?1
- WHERE s.kind='entry' AND t.kind='entry')
- SELECT id,lib,scan,(SELECT record FROM entry WHERE entry.id=candidates.id),evidence,count(*) OVER(),sum(size) OVER() FROM candidates WHERE evidence IS NOT NULL
+ WHERE s.kind='entry' AND t.kind='entry')`
+const candidatePage = `
+ SELECT id,lib,scan,(SELECT record FROM entry WHERE entry.id=candidates.id),evidence,count(*) OVER(),sum(size) OVER() FROM candidates WHERE evidence IS NOT NULL`
+const candidateOrder = `
  ORDER BY CASE evidence WHEN 'blake3' THEN 1 WHEN 'md5_size' THEN 2 WHEN 'path_size' THEN 3 WHEN 'filename_size' THEN 4 ELSE 5 END,id LIMIT ?3 OFFSET ?4`
 
 func (j *job) candidates(r *http.Request, w window) (page, error) {
@@ -145,7 +158,23 @@ func (j *job) candidates(r *http.Request, w window) (page, error) {
 	if err != nil || id < 1 {
 		return p, badQuery
 	}
-	rows, err := j.db.QueryContext(r.Context(), candidateSQL, id, q.Get("probable") != "false", w.limit+1, w.offset)
+	filter, err := hide.Parse(q.Get("hide"))
+	if err != nil {
+		return p, badQuery
+	}
+	defer filter.Close()
+	args := []any{id, q.Get("probable") != "false", w.limit + 1, w.offset}
+	query := candidateSQL + candidatePage
+	if filter != 0 {
+		// Count separately so a fully hidden page still explains the evidence.
+		err = j.db.QueryRowContext(r.Context(), candidateSQL+" SELECT count(*) FROM candidates WHERE evidence IS NOT NULL AND NOT path_visible(?3,lib,path)", id, args[1], int64(filter)).Scan(&p.Hidden)
+		if err != nil {
+			return p, err
+		}
+		query += " AND path_visible(?5,lib,path)"
+		args = append(args, int64(filter))
+	}
+	rows, err := j.db.QueryContext(r.Context(), query+candidateOrder, args...)
 	if err != nil {
 		return p, err
 	}
